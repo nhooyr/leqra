@@ -30,6 +30,13 @@ if ($command eq 'perl' && $ARGV[0] eq '-e') {
     die 'cpanm must use the selected Perl';
 } elsif ($command eq 'git') {
     print((grep {$_ eq '*.pl'} @ARGV) ? "probe.pl\0" : "probe.js\0");
+} elsif ($command eq 'parallel') {
+    local $/ = "\0";
+    while (defined(my $label = <STDIN>)) {
+        my $job = <STDIN> // die "missing command for $label\n";
+        chomp $job;
+        system('/bin/sh', '-ec', $job) == 0 or exit 1;
+    }
 } elsif ($command eq 'go' || $command eq 'node' || $command eq 'prove' || $command eq 'shfmt' || $command eq 'swiftc' || $command eq 'perl') {
     die 'Perl dependencies unavailable to checks' unless -f "$ENV{PERL5LIB}/installed";
 }
@@ -42,7 +49,7 @@ sub run_ci {
     my $script   = copy_file( root() . "/ci/$name.sh", "$project/ci/$name.sh" );
     my $commands = "$tmp/commands";
     write_text( "$commands/$_", "#!$^X\n$stub", 0755 )
-      for qw(npm brew perl cpanm go node prove git shfmt swiftc);
+      for qw(npm brew perl cpanm go node prove git shfmt swiftc parallel);
     write_text( "$project/$_", '' )
       for qw(cpanfile probe.js probe.pl src/tests/probe.test.cjs tests/probe.t);
     my %env = (
@@ -83,9 +90,9 @@ for my $name (qw(lint web)) {
                   || ( $_->{command} eq 'perl' && grep { $_ eq '-c' } @{ $_->{args} } )
             } @$events;
             is_deeply(
-                [ map { $_->{command} } @checks ],
+                [ sort map { $_->{command} } @checks ],
                 $name eq 'lint'
-                ? [qw(go node shfmt swiftc perl)]
+                ? [qw(go node perl shfmt swiftc)]
                 : [qw(node prove)],
                 'expected checks run'
             );
