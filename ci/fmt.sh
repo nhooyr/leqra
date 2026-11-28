@@ -34,7 +34,7 @@ printf '%s\0' \
 	swift-format 'find ios ci \( -name .build -o -name .swiftpm -o -name DerivedData \) -prune -o -type f -name "*.swift" -exec swift-format format --in-place {} +' \
 	ktfmt 'find android \( -name build -o -name .gradle -o -name .kotlin \) -prune -o -type f \( -name "*.kt" -o -name "*.kts" \) -exec ktfmt --quiet --kotlinlang-style {} +' \
 	gofmt 'gofmt -s -w .' |
-	PARALLEL_SHELL=/bin/sh parallel --plain --null -N 2 --jobs 6 --line-buffer --tagstring '[{1}]' --halt never 'sh -ec {2} 2>&1'
+	PARALLEL_SHELL=/bin/sh parallel --plain --null -N 2 --jobs 6 --line-buffer --tagstring '[{1}]' 'sh -ec {2} 2>&1'
 
 if [ "${CI-}" ]; then
 	git add --intent-to-add --ignore-removal .
