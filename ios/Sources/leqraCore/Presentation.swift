@@ -185,5 +185,8 @@ public struct PilotReadout: Equatable, Sendable {
             }
             if tank.power == "grenade" { fireHint = "HOLD TO THROW" }
         }
+        if unavailable == nil, snapshot.objectives?.mode == "tag", tank.tagProtection > 0 {
+            readiness += ", TAG PROTECTION \(Int(ceil(tank.tagProtection)))s"
+        }
     }
 }

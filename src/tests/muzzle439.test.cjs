@@ -36,6 +36,7 @@ function boot(power = null, offset = [27.2, 20.49], wallList = []) {
     tank(0, 100, 100, { human: true, power, charges: 3, powerTime: 10, machineRounds: 180 }),
     tank(1, 100 + offset[0], 100 + offset[1]),
   ]
+  s.tagMode = () => false
   vm.createContext(s)
   for (const name of [
     "tankHit",

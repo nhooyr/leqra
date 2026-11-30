@@ -67,6 +67,9 @@ func (g *Game) canDamage(owner int, target *Tank) bool {
 		return false
 	}
 	shooter := g.Tanks[owner]
+	if g.tagMode() {
+		return shooter != nil && shooter.Alive
+	}
 	// Allow isolated test/projectile fixtures with an absent shooter, but never
 	// accept such projectiles from clients. Network ownership is socket-derived.
 	if shooter == nil {
@@ -82,6 +85,9 @@ func (g *Game) isOpponent(owner int, target *Tank) bool {
 		return false
 	}
 	shooter := g.Tanks[owner]
+	if g.tagMode() {
+		return shooter != nil && g.Objectives != nil && (owner == g.Objectives.Owner || target.ID == g.Objectives.Owner)
+	}
 	return shooter == nil || shooter.Team == 0 || shooter.Team != target.Team
 }
 func (h *Hub) editableHost(c *Client, action string) (*Room, bool) {

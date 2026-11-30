@@ -79,6 +79,7 @@ function boot() {
       updateTraces: noop,
       compactLife: noop,
       objectiveMode: () => false,
+      tagMode: () => false,
       survivalMode: () => false,
       survivalBreak: () => false,
       liveLocalStats: () => false,

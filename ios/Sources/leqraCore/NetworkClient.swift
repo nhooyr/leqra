@@ -125,6 +125,10 @@ public struct RoomRules: Codable, Equatable, Sendable {
         portraitMaze = try c.decodeIfPresent(Bool.self, forKey: .portraitMaze) ?? portraitMaze
         scoreTarget = try c.decodeIfPresent(Int.self, forKey: .scoreTarget) ?? scoreTarget
         timeLimit = try c.decodeIfPresent(Int.self, forKey: .timeLimit) ?? timeLimit
+        if isTag {
+            teamMode = "ffa"
+            timeLimit = min(600, max(30, timeLimit))
+        }
         respawnSeconds = try c.decodeIfPresent(Int.self, forKey: .respawnSeconds) ?? respawnSeconds
         pickupRate = try c.decodeIfPresent(String.self, forKey: .pickupRate) ?? pickupRate
         weapons = try c.decodeIfPresent([String].self, forKey: .weapons) ?? weapons
@@ -1166,6 +1170,7 @@ enum SnapshotDecoder {
             return (try JSONSerialization.data(withJSONObject: object), nil)
         }
         let scores = object["scores"] as? [Int] ?? []
+        let tag = (object["objectives"] as? [String: Any])?["mode"] as? String == "tag"
         var mappedTanks: [[String: Any]] = tanks.map { raw in
             var tank = raw
             tank["hp"] = (raw["alive"] as? Bool ?? false) ? 1 : 0
@@ -1175,10 +1180,10 @@ enum SnapshotDecoder {
             return tank
         }
         object["tanks"] = mappedTanks
-        let ranked = mappedTanks.sorted {
+        let ranked = mappedTanks.filter { !tag || ($0["hp"] as? Int ?? 0) > 0 }.sorted {
             let a = $0["score"] as? Int ?? 0
             let b = $1["score"] as? Int ?? 0
-            return a != b ? a > b : ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0)
+            return a != b ? (tag ? a < b : a > b) : ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0)
         }
         object["leaderboard"] = ranked.map {
             [

@@ -145,6 +145,10 @@ class PilotReadout(
             if (tank.power == "rapid" && !unlimited)
                 firingSeconds = tank.machineRounds.coerceIn(0, 180) / 60.0
             val lines = mutableListOf<String>()
+            if (tank.tagProtection > 0)
+                lines.add(
+                    "TAG PROTECTION ${String.format(Locale.ROOT, "%.1f", tank.tagProtection)}s",
+                )
             if (tank.shield > 0)
                 lines.add("SHD×${tank.shieldCharges.coerceIn(1,5)} ${ceil(tank.shield).toInt()}s")
             if (tank.speedTime > 0)

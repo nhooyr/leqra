@@ -32,6 +32,11 @@ type ObjectiveState struct {
 
 func (g *Game) initObjectives() {
 	g.Objectives = nil
+	if g.tagMode() {
+		g.Objectives = &ObjectiveState{Mode: "tag", Owner: -1, Flags: []*Flag{}}
+		g.ensureTagHolder()
+		return
+	}
 	if g.survivalMode() {
 		g.Objectives = &ObjectiveState{Mode: "survival", Flags: []*Flag{}, Survival: &SurvivalState{Wave: 1, WaveTarget: g.settings().ScoreTarget, Status: "wave"}}
 		return

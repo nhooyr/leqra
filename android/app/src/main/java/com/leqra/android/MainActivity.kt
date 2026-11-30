@@ -67,6 +67,7 @@ internal object RuleEditorLimits {
                 timeLimit = snapped(timeLimit, 30, 600, 15)
                 respawnSeconds = respawnSeconds.coerceIn(1, 10)
                 if (mode == "ctf" || mode == "survival") teamMode = "teams"
+                if (mode == "tag") teamMode = "ffa"
             }
             if (infinityBotDifficulty !in BotDifficulty.names) infinityBotDifficulty = "normal"
             if (infinityBotSpawnRate !in listOf(.5, 1.0, 2.0, 4.0)) infinityBotSpawnRate = 2.0
@@ -1194,6 +1195,7 @@ class MainActivity : Activity() {
                         when (value) {
                             "infinity" -> "∞\nInfinity"
                             "elimination" -> "⊕\nElimination"
+                            "tag" -> "◉\nTag"
                             "ctf" -> "⚑\nCapture flag"
                             "koth" -> "♛\nKing of hill"
                             else -> "◈\nSurvival"
@@ -1229,6 +1231,8 @@ class MainActivity : Activity() {
             if (rules.infinity) {
                 if (rules.infinityTarget == 0) "ENDLESS, UP TO 8 TANKS"
                 else "FIRST TO ${rules.infinityTarget}, UP TO 8 TANKS"
+            } else if (rules.mode == "tag") {
+                "${rules.timeLimit}s, FEWEST ITs WINS, UP TO 8 TANKS"
             } else {
                 val scoreUnit =
                     when (rules.mode) {
@@ -2338,7 +2342,7 @@ class MainActivity : Activity() {
             "FORMAT",
             listOf("ffa", "teams"),
             draft.teamMode,
-            enabled = draft.infinity || draft.mode !in listOf("ctf", "survival"),
+            enabled = draft.infinity || draft.mode !in listOf("ctf", "survival", "tag"),
         ) {
             draft.teamMode = it
             teamSection?.visibility = if (it == "teams") View.VISIBLE else View.GONE
@@ -2352,25 +2356,28 @@ class MainActivity : Activity() {
                 draft.pickupRate = it
                 refreshPowerHelp()
             }
-            ruleStepper(
-                panel,
-                if (draft.mode == "survival") "Wave target" else "Score target",
-                draft.scoreTarget,
-                1,
-                RuleEditorLimits.scoreMaximum(draft),
-            ) {
-                draft.scoreTarget = it
-            }
+            if (draft.mode != "tag")
+                ruleStepper(
+                    panel,
+                    if (draft.mode == "survival") "Wave target" else "Score target",
+                    draft.scoreTarget,
+                    1,
+                    RuleEditorLimits.scoreMaximum(draft),
+                ) {
+                    draft.scoreTarget = it
+                }
             ruleStepper(panel, "Time limit", draft.timeLimit, 30, 600, 15, format = { "${it}s" }) {
                 draft.timeLimit = it
             }
-            ruleStepper(panel, "Respawn", draft.respawnSeconds, 1, 10, format = { "${it}s" }) {
-                draft.respawnSeconds = it
-            }
+            if (draft.mode != "tag")
+                ruleStepper(panel, "Respawn", draft.respawnSeconds, 1, 10, format = { "${it}s" }) {
+                    draft.respawnSeconds = it
+                }
         }
         panel.add(
             NativeStyle.toggle(this).apply {
                 text = "Friendly fire"
+                visibility = if (!draft.infinity && draft.mode == "tag") View.GONE else View.VISIBLE
                 textSize = 13f
                 setTextColor(NativeStyle.text)
                 isChecked = draft.friendlyFire
@@ -3198,7 +3205,11 @@ class MainActivity : Activity() {
         if (snapshot.leaderboard.isNotEmpty()) return snapshot.leaderboard
         return snapshot.tanks
             .filterNot { it.survivalEnemy }
-            .sortedByDescending { it.score }
+            .sortedWith(
+                if (session.rules.mode == "tag" && !session.infinity)
+                    compareBy<ArenaTank> { it.score }.thenBy { it.id }
+                else compareByDescending<ArenaTank> { it.score }.thenBy { it.id },
+            )
             .map {
                 LeaderboardEntry(
                     it.id,
@@ -3262,7 +3273,13 @@ class MainActivity : Activity() {
                             gap = 6,
                         )
                         add(
-                            label(this@MainActivity, player.score.toString(), 12f, color, true),
+                            label(
+                                this@MainActivity,
+                                player.score.toString() + if (report.mode == "tag") " ITs" else "",
+                                12f,
+                                color,
+                                true,
+                            ),
                             width = -2,
                             gap = 0,
                         )
@@ -3272,7 +3289,9 @@ class MainActivity : Activity() {
                 playerPanel.add(
                     label(
                         this,
-                        "${player.eliminations} eliminations, ${player.deaths} deaths, ${player.selfDestructs} self-destructs",
+                        if (report.mode == "tag") "${player.score} ITs, fewest wins"
+                        else
+                            "${player.eliminations} eliminations, ${player.deaths} deaths, ${player.selfDestructs} self-destructs",
                         11f,
                         soft,
                     ),
@@ -3493,9 +3512,16 @@ class MainActivity : Activity() {
                 gap = 0,
             )
         panel.add(
-            label(this, "+1 per kill, -1 per death", 11f, soft).apply {
-                setPadding(dp(10), dp(4), dp(10), dp(8))
-            },
+            label(
+                    this,
+                    if (session.rules.mode == "tag" && !session.infinity) "Fewest ITs wins"
+                    else "+1 per kill, -1 per death",
+                    11f,
+                    soft,
+                )
+                .apply {
+                    setPadding(dp(10), dp(4), dp(10), dp(8))
+                },
             gap = 0,
         )
         scores = scroll
@@ -3546,7 +3572,8 @@ class MainActivity : Activity() {
             addView(
                 label(
                     this@MainActivity,
-                    entry.score.toString(),
+                    entry.score.toString() +
+                        if (session.rules.mode == "tag" && !session.infinity) " ITs" else "",
                     12f,
                     paint(entry.colorIndex),
                     bold = true,
@@ -3947,6 +3974,8 @@ class MainActivity : Activity() {
             "infinity" -> "An endless tank arena. +1 per kill, −1 per death."
             "ctf" -> "Carry the enemy flag home while your home flag is safe."
             "koth" -> "Hold the hill for points. Contested hills score nothing."
+            "tag" ->
+                "Red is IT. Tag a blue tank to pass it on. Hit IT for 2s protection; blue hits cancel the target's protection. Fewest ITs wins when time runs out."
             "survival" -> "One squad against waves of enemy tanks. Survive together."
             else -> "Last side standing wins a round. A fresh maze every round."
         }

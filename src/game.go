@@ -144,6 +144,7 @@ type Tank struct {
 	Cooldown       float64           `json:"cooldown"`
 	CooldownTotal  float64           `json:"cooldownTotal"`
 	Invulnerable   float64           `json:"invulnerable"`
+	TagProtection  float64           `json:"tagProtection,omitempty"`
 	Shield         float64           `json:"shield"`
 	ShieldCharges  int               `json:"shieldCharges"`
 	rapidTick      int
@@ -1075,7 +1076,7 @@ func (g *Game) traceLaser(t *Tank) ([]BeamPoint, []*Tank) {
 			at   float64
 		}
 		for _, other := range g.Tanks {
-			if !g.canDamage(t.ID, other) || !other.Alive || other.Invulnerable > 0 || hit[other.ID] {
+			if !g.canDamage(t.ID, other) || !other.Alive || !g.tagMode() && other.Invulnerable > 0 || hit[other.ID] {
 				continue
 			}
 			if at, ok := circleHit(x, y, dx, dy, other.X, other.Y, other.R+laserRadius); ok && at < stop {
@@ -1166,6 +1167,10 @@ func (g *Game) fireLaser(t *Tank) bool {
 }
 
 func (g *Game) hurt(t *Tank, b *Bullet) {
+	if g.tagMode() {
+		g.tagHit(t, b)
+		return
+	}
 	if !t.Alive || t.Invulnerable > 0 || !g.canDamage(b.Owner, t) {
 		return
 	}
@@ -1187,6 +1192,10 @@ func (g *Game) hurt(t *Tank, b *Bullet) {
 func (g *Game) starmanRam(attacker, target *Tank) bool {
 	if !attacker.Alive || !target.Alive || attacker.StarmanTime <= 0 || !g.canDamage(attacker.ID, target) {
 		return false
+	}
+	if g.tagMode() {
+		g.tagHit(target, &Bullet{Owner: attacker.ID, Kind: "starman"})
+		return false // Both tanks remain alive and still separate normally.
 	}
 	if target.StarmanTime > 0 {
 		if !g.canDamage(target.ID, attacker) {
@@ -1350,7 +1359,7 @@ func (g *Game) projectileTankHit(b *Bullet, x, y, dx, dy float64) (*Tank, float6
 		if t.X < minX-padding || t.X > maxX+padding || t.Y < minY-padding || t.Y > maxY+padding {
 			continue
 		}
-		if b.Kind != "grenade" && (t.Invulnerable > 0 || !g.canDamage(b.Owner, t)) {
+		if b.Kind != "grenade" && (!g.tagMode() && t.Invulnerable > 0 || !g.canDamage(b.Owner, t)) {
 			continue
 		}
 		if at, ok := circleHit(x, y, dx, dy, t.X, t.Y, radius); ok && at < first {
@@ -1634,6 +1643,14 @@ func (g *Game) step(dt float64, inputs [maxTanks]Input, players [maxTanks]*Playe
 		g.startRound(players)
 		return
 	}
+	if g.tagMode() {
+		g.ensureTagHolder()
+		if g.Clock <= 0 {
+			g.endTag()
+			return
+		}
+		dt = math.Min(dt, g.Clock)
+	}
 	if g.survivalMode() {
 		if g.Clock <= 0 {
 			g.endSurvival(players, false)
@@ -1684,6 +1701,10 @@ func (g *Game) step(dt float64, inputs [maxTanks]Input, players [maxTanks]*Playe
 			t.expiryRefilled = false
 			wasStar, wasShield := t.StarmanTime > 0, t.Shield > 0
 			t.Invulnerable = math.Max(0, t.Invulnerable-dt)
+			t.TagProtection = math.Max(0, t.TagProtection-dt)
+			if t.TagProtection < 1e-9 {
+				t.TagProtection = 0
+			}
 			if t.Invulnerable == 0 {
 				t.SpawnProtected = false
 			}
@@ -1777,6 +1798,12 @@ func (g *Game) step(dt float64, inputs [maxTanks]Input, players [maxTanks]*Playe
 		}
 	}
 	g.Pickups = livePickups
+	if g.tagMode() {
+		if g.Clock <= 0 {
+			g.endTag()
+		}
+		return
+	}
 	if g.survivalMode() {
 		g.stepSurvival(players)
 		return

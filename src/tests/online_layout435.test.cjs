@@ -75,6 +75,7 @@ function boot({ p2 = false, spectating = false } = {}) {
     POWER: { shield: { color: "#0ff" } },
     pilotFeedback: [{}, {}],
     roomData: () => room,
+    currentRules: () => room.rules || { mode: "elimination" },
     localPlayerID: () => 0,
     secondaryID: () => room.players.find((p) => p.kind === "local")?.id,
     secondaryMember: () => [...room.players, ...room.spectators].find((p) => p.kind === "local"),

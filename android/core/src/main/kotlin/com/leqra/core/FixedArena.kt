@@ -21,7 +21,11 @@ class FixedArena(
     var rules =
         rules.copy(
             infinity = false,
-            teamMode = if (rules.mode in listOf("ctf", "survival")) "teams" else rules.teamMode,
+            timeLimit =
+                if (rules.mode == "tag") rules.timeLimit.coerceIn(30, 600) else rules.timeLimit,
+            teamMode =
+                if (rules.mode in listOf("ctf", "survival")) "teams"
+                else if (rules.mode == "tag") "ffa" else rules.teamMode,
         )
         private set
 
@@ -114,7 +118,10 @@ class FixedArena(
         if (phase == "roundOver") {
             phaseTime = max(0.0, phaseTime - dt)
             if (phaseTime <= 1e-9) {
-                if (winner >= 0 && (scores[winner] ?: 0) >= rules.scoreTarget) phase = "matchOver"
+                if (
+                    rules.mode == "tag" || winner >= 0 && (scores[winner] ?: 0) >= rules.scoreTarget
+                )
+                    phase = "matchOver"
                 else {
                     round++
                     startRound(1, 0)
@@ -131,10 +138,13 @@ class FixedArena(
             }
             return
         }
+        val combatDT = if (rules.mode == "tag") min(dt, clock) else dt
         clock = max(0.0, clock - dt)
-        combat.step(inputs, dt)
+        if (rules.mode == "tag") ensureTagOwner()
+        if (combatDT > 0) combat.step(inputs, combatDT)
         restoreScores()
         when (rules.mode) {
+            "tag" -> stepTag()
             "survival" -> stepSurvival()
             "ctf",
             "koth" -> stepObjectives(dt)
@@ -182,6 +192,7 @@ class FixedArena(
             pilotConfigurations.remove(id)
         } else pilotConfigurations[id] = configuration
         combat.configurePilot(id, name, paint, side, difficulty)
+        if (rules.mode == "tag") current?.colorIndex = if (id == combat.tagOwner) 1 else 0
     }
 
     fun configureLocal(name: String, colorIndex: Int, team: Int = 0): Int {
@@ -197,11 +208,16 @@ class FixedArena(
             pilotConfigurations.remove(2)?.let { pilotConfigurations[replacement] = it }
             scores.remove(2)?.let { scores[replacement] = it }
             if (winner == 2) winner = replacement
+            if (rules.mode == "tag" && combat.tagOwner == 2) {
+                combat.tagOwner = replacement
+                objectives?.owner = replacement
+            }
             objectives?.let { objective ->
                 if (objective.owner == -3) objective.owner = -replacement - 1
                 objective.flags.forEach { if (it.carrier == 2) it.carrier = replacement }
             }
         }
+        if (rules.mode == "tag") ensureTagOwner()
         return id
     }
 
@@ -223,7 +239,10 @@ class FixedArena(
             leaderboard =
                 tanks
                     .filter { !it.survivalEnemy }
-                    .sortedWith(compareByDescending<ArenaTank> { it.score }.thenBy { it.id })
+                    .sortedWith(
+                        if (rules.mode == "tag") compareBy<ArenaTank> { it.score }.thenBy { it.id }
+                        else compareByDescending<ArenaTank> { it.score }.thenBy { it.id },
+                    )
                     .map {
                         LeaderboardEntry(
                             it.id,
@@ -345,6 +364,7 @@ class FixedArena(
         }
         objectives =
             when (rules.mode) {
+                "tag" -> ArenaObjectives(mode = "tag")
                 "ctf" ->
                     ArenaObjectives(
                         mode = "ctf",
@@ -449,6 +469,13 @@ class FixedArena(
         }
         combat.respawnLocation = { respawnPoint(it) }
         combat.botGoal = { objectiveGoal(it) }
+        if (rules.mode == "tag") {
+            combat.tagTransferred = { id ->
+                scores[id] = (scores[id] ?: 0) + 1
+                objectives?.owner = id
+            }
+            ensureTagOwner()
+        }
         if (rules.mode == "ctf")
             combat.snapshot.tanks.forEach {
                 val p = respawnPoint(it)
@@ -463,6 +490,31 @@ class FixedArena(
 
     private fun restoreScores() {
         combat.snapshot.tanks.forEach { it.score = scores[it.id] ?: 0 }
+    }
+
+    private fun ensureTagOwner() {
+        val living = combat.snapshot.tanks.filter { it.hp > 0 }
+        if (living.none { it.id == combat.tagOwner }) {
+            combat.tagOwner = if (living.isEmpty()) -1 else living[random(living.size)].id
+            objectives?.owner = combat.tagOwner
+        }
+        combat.snapshot.tanks.forEach { it.colorIndex = if (it.id == combat.tagOwner) 1 else 0 }
+    }
+
+    private fun stepTag() {
+        if (clock > 1e-9) return
+        val ordered =
+            combat.snapshot.tanks
+                .filter { it.hp > 0 }
+                .sortedWith(
+                    compareBy<ArenaTank> { scores[it.id] ?: 0 }.thenBy { it.id },
+                )
+        winner = ordered.firstOrNull()?.id ?: -1
+        if (ordered.size > 1 && (scores[ordered[0].id] ?: 0) == (scores[ordered[1].id] ?: 0))
+            winner = -1
+        phase = "roundOver"
+        phaseTime = 2.0
+        combat.clearProjectiles()
     }
 
     private fun side(t: ArenaTank) = if (t.team > 0) t.team else -t.id
@@ -707,6 +759,18 @@ class FixedArena(
 
     private fun objectiveGoal(t: ArenaTank): BeamPoint? {
         val o = objectives ?: return null
+        if (o.mode == "tag") {
+            val it = combat.snapshot.tanks.firstOrNull { it.id == combat.tagOwner } ?: return null
+            if (t.id == it.id)
+                return combat.snapshot.tanks
+                    .filter { tank -> tank.hp > 0 && tank.id != t.id }
+                    .minByOrNull { tank -> hypot(tank.x - t.x, tank.y - t.y) }
+                    ?.let { tank -> BeamPoint(tank.x, tank.y) }
+            return BeamPoint(
+                (t.x + (t.x - it.x)).coerceIn(42.0, world.width - 42),
+                (t.y + (t.y - it.y)).coerceIn(42.0, world.height - 42),
+            )
+        }
         if (o.suddenDeath) return null
         if (o.mode == "koth") return BeamPoint(o.hillX, o.hillY)
         if (o.mode != "ctf") return null

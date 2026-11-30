@@ -26,6 +26,11 @@ class PracticeArena(
     var friendlyFire = false
     var respawnLocation: ((ArenaTank) -> BeamPoint)? = null
     var botGoal: ((ArenaTank) -> BeamPoint?)? = null
+    var tagOwner = -1
+    var tagTransferred: ((Int) -> Unit)? = null
+    private val tagMode: Boolean
+        get() = activeRules?.let { !it.infinity && it.mode == "tag" } == true
+
     private var pickupRate = "normal"
     private var enabledPickups = pickupKinds
     private var botDifficulty = difficulty
@@ -758,6 +763,8 @@ class PracticeArena(
     }
 
     private fun advanceEquipment(t: ArenaTank, dt: Double) {
+        t.tagProtection = max(0.0, t.tagProtection - dt)
+        if (t.tagProtection < 1e-9) t.tagProtection = 0.0
         val hadShield = t.shield > 0
         val hadStar = t.starmanTime > 0
         val hadWeapon = t.power.isNotEmpty() && t.powerTime > 0
@@ -932,7 +939,11 @@ class PracticeArena(
             else snapshot.tanks
         val pilot =
             targets
-                .filter { it.hp > 0 && opposes(bot.id, it) }
+                .filter {
+                    it.hp > 0 &&
+                        opposes(bot.id, it) &&
+                        (!tagMode || bot.id == tagOwner || it.id == tagOwner)
+                }
                 .minByOrNull { hypot(it.x - bot.x, it.y - bot.y) } ?: return GameInput()
         val level = bot.difficulty.ifEmpty { botDifficulty }
         val tuning =
@@ -952,7 +963,9 @@ class PracticeArena(
             } else 6 * 84 * tuning.first
         val sees = distance < sight && maze.rayHit(bot.x, bot.y, dx, dy, 3.5) == null
         val goal = botGoal?.invoke(bot)
-        val routing = goal != null && (!sees || distance > 168)
+        val routing =
+            goal != null &&
+                (!sees || distance > 168 || tagMode && bot.id != tagOwner && distance < 250)
         if (level == "dumb") {
             val previous = dumbBrains[bot.id]
             val brain =
@@ -1267,6 +1280,7 @@ class PracticeArena(
                 t.hp <= 0 ||
                     t.id == owner ||
                     !contact &&
+                        !tagMode &&
                         (!(friendlyFire || ownerTeam == 0 || ownerTeam != t.team) ||
                             t.invulnerable > 0)
             )
@@ -1334,9 +1348,9 @@ class PracticeArena(
                             val target = snapshot.tanks[index]
                             if (
                                 target.hp <= 0 ||
-                                    target.invulnerable > 0 ||
+                                    !tagMode && target.invulnerable > 0 ||
                                     target.id == b.owner ||
-                                    !friendlyFire && !opposes(b.owner, target) ||
+                                    !tagMode && !friendlyFire && !opposes(b.owner, target) ||
                                     hits[target.id] == target.spawnSerial
                             )
                                 null
@@ -1451,7 +1465,7 @@ class PracticeArena(
                 t.id == b.owner ||
                     ownerTeam != 0 && ownerTeam == t.team ||
                     t.hp <= 0 ||
-                    t.invulnerable != 0.0 ||
+                    !tagMode && t.invulnerable != 0.0 ||
                     b.target != 0 && b.target != t.id
             )
                 continue
@@ -1509,8 +1523,9 @@ class PracticeArena(
                         val target = snapshot.tanks[index]
                         if (
                             target.hp <= 0 ||
-                                target.invulnerable > 0 ||
-                                (target.id == t.id || !friendlyFire && !opposes(t.id, target)) ||
+                                !tagMode && target.invulnerable > 0 ||
+                                (target.id == t.id ||
+                                    !tagMode && !friendlyFire && !opposes(t.id, target)) ||
                                 target.id in hitIDs
                         )
                             null
@@ -1566,7 +1581,7 @@ class PracticeArena(
             if (
                 t.id == b.owner ||
                     t.hp <= 0 ||
-                    t.invulnerable != 0.0 ||
+                    !tagMode && t.invulnerable != 0.0 ||
                     hypot(t.x - b.x, t.y - b.y) > 237 ||
                     maze.rayHit(b.x, b.y, t.x - b.x, t.y - b.y, 0.0) != null
             )
@@ -1590,9 +1605,19 @@ class PracticeArena(
         contactTick: Double = snapshot.tick.toDouble(),
     ) {
         val t = snapshot.tanks[index]
+        if (tagMode) {
+            val attacker = identity(owner) ?: return
+            if (attacker.hp <= 0 || owner == t.id || t.hp <= 0) return
+            if (owner != tagOwner && t.id != tagOwner) {
+                t.tagProtection = 0.0
+                return
+            }
+            if (t.invulnerable > 0 || t.starmanTime > 0 || owner == tagOwner && t.tagProtection > 0)
+                return
+        }
         if (
             owner == t.id ||
-                !friendlyFire && !opposes(owner, t) ||
+                !tagMode && !friendlyFire && !opposes(owner, t) ||
                 t.hp <= 0 ||
                 !starman && t.invulnerable != 0.0
         )
@@ -1626,6 +1651,16 @@ class PracticeArena(
             effect("shield", t.x, t.y, owner, contact = contact)
             return
         }
+        if (tagMode) {
+            if (owner == tagOwner) {
+                tagOwner = t.id
+                t.score++
+                snapshot.tanks.forEach { it.colorIndex = if (it.id == tagOwner) 1 else 0 }
+                tagTransferred?.invoke(t.id)
+            } else identity(owner)?.tagProtection = 2.0
+            effect("hit", t.x, t.y, owner, contact = contact)
+            return
+        }
         t.hp = 0
         t.grenadeEpoch = null
         if (killScoring) t.score--
@@ -1647,6 +1682,16 @@ class PracticeArena(
         owner != target.id && (team(owner) == 0 || team(owner) != target.team)
 
     private fun starmanContacts() {
+        if (tagMode) {
+            for (attacker in snapshot.tanks) {
+                if (attacker.hp <= 0 || attacker.starmanTime <= 0) continue
+                for (i in snapshot.tanks.indices) if (
+                    snapshot.tanks[i].hp > 0 && starContact(attacker, snapshot.tanks[i])
+                )
+                    hurt(i, attacker.id, true)
+            }
+            return
+        }
         // Resolve mutual Star contacts before ordinary victims, independent of
         // roster order. In the common no-Star case this is only a linear scan.
         for (i in snapshot.tanks.indices) {
@@ -1677,7 +1722,7 @@ class PracticeArena(
 
     private fun starContact(a: ArenaTank, b: ArenaTank): Boolean =
         a.id != b.id &&
-            (friendlyFire || opposes(a.id, b)) &&
+            (tagMode || friendlyFire || opposes(a.id, b)) &&
             hypot(a.x - b.x, a.y - b.y) <= 34 &&
             !maze.segmentBlocked(a.x, a.y, b.x - a.x, b.y - a.y)
 
@@ -1717,7 +1762,11 @@ class PracticeArena(
         }
         snapshot.boostedBulletIds = boosted
         val roster = snapshot.tanks + inactiveRoamingBots.values
-        val sorted = roster.sortedWith(compareByDescending<ArenaTank> { it.score }.thenBy { it.id })
+        val sorted =
+            roster.sortedWith(
+                if (tagMode) compareBy<ArenaTank> { it.score }.thenBy { it.id }
+                else compareByDescending<ArenaTank> { it.score }.thenBy { it.id },
+            )
         val ranks = sorted.mapIndexed { index, tank -> tank.id to index + 1 }.toMap()
         snapshot.leaderboard =
             (if (configured && maze.world == null) sorted else sorted.take(10)).map {

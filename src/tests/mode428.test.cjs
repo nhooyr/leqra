@@ -48,7 +48,7 @@ function boot({ online = false, count = 4 } = {}) {
     { value: "compact", textContent: "Compact, 7 × 7" },
     { value: "large", textContent: "Large, 12 × 10" },
   ]
-  const choices = ["elimination", "ctf", "koth", "survival", "infinity"].map((id) => {
+  const choices = ["elimination", "ctf", "koth", "survival", "tag", "infinity"].map((id) => {
     const el = new Element()
     el.dataset.roomMode = id
     return el
@@ -228,6 +228,31 @@ test("clicking the current mode preserves custom score and time; Hill keeps FFA 
   assert.equal(s.selectRoomMode("koth"), true)
   assert.equal(s.currentRules().teamMode, "ffa")
 })
+test("Tag uses a timed free-for-all, hides irrelevant controls and retains Infinity overlays", () => {
+  const { s, $ } = boot()
+  s.selectRoomMode("koth")
+  s.localRoom.rules.scoreTarget = 200
+  assert.equal(s.selectRoomMode("tag"), true)
+  assert.equal(s.currentRules().mode, "tag")
+  assert.equal(s.currentRules().teamMode, "ffa")
+  assert.equal(s.currentRules().timeLimit, 75)
+  assert.equal(s.currentRules().scoreTarget, 5)
+  s.updateRuleHelp()
+  assert.equal($("roomTeamMode").disabled, true)
+  assert.equal($("rule-scoreTarget").parentElement.hidden, true)
+  assert.equal($("rule-respawnSeconds").parentElement.hidden, true)
+  assert.equal($("rule-timeLimit").parentElement.hidden, false)
+  assert.match($("rule-help").textContent, /lowest tag count/)
+  s.localRoom.rules.timeLimit = 180
+  s.selectRoomMode("tag")
+  assert.equal(s.currentRules().timeLimit, 180)
+  const overlay = s.validateRoomRules({ ...s.currentRules(), infinity: true, teamMode: "teams" })
+  assert.equal(overlay.infinity, true)
+  assert.equal(overlay.teamMode, "teams")
+  assert.equal(s.validateRoomRules({ ...overlay, infinity: false }).teamMode, "ffa")
+  for (const timeLimit of [29, 601])
+    assert.throws(() => s.validateRoomRules({ ...s.currentRules(), timeLimit }))
+})
 test("CTF and survival normalize the entire existing lineup without replacing participants", () => {
   const { s } = boot()
   const players = s.localRoom.players
@@ -273,7 +298,7 @@ test("icon buttons expose one checked mode and one tab stop without a range slid
   })
   assert.doesNotMatch(markup, /type="range"|roomModeSlider/)
   assert.match(markup, /role="radiogroup"/)
-  assert.equal((markup.match(/role="radio"/g) || []).length, 5)
+  assert.equal((markup.match(/role="radio"/g) || []).length, 6)
   for (const choice of choices) {
     choice.onclick()
     assert.equal(s.infinityOffline ? "infinity" : s.currentRules().mode, choice.dataset.roomMode)
@@ -417,11 +442,11 @@ test("arrow keys wrap across mode choices; Home and End reach the first and last
   for (const [code, want] of [
     ["ArrowRight", 1],
     ["ArrowDown", 2],
-    ["End", 4],
+    ["End", 5],
     ["ArrowRight", 0],
-    ["ArrowLeft", 4],
+    ["ArrowLeft", 5],
     ["Home", 0],
-    ["ArrowUp", 4],
+    ["ArrowUp", 5],
   ]) {
     let prevented = false
     s.roomModeKeydown({

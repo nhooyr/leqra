@@ -40,6 +40,7 @@ function laserFixture() {
       counts.hits++
     },
   }
+  context.tagMode = () => false
   vm.createContext(context)
   vm.runInContext(source.slice(start, end), context)
   return { context, tank, counts }

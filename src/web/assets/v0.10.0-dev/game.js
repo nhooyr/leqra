@@ -606,6 +606,17 @@
             members: enemies.map((t) => lineupMember(t)),
           })
       }
+      if (rules.mode === "tag" && !rules.infinity) {
+        for (const entry of result) {
+          entry.color = tagColor(entry.id)
+          const tank = tankMap.get(entry.id)
+          entry.meta =
+            objectiveState()?.owner === entry.id
+              ? "IT"
+              : "BLUE" + (tank?.tagProtection > 0 ? ", TAG SAFE " + Math.ceil(tank.tagProtection) + "s" : "")
+        }
+        result.sort((a, b) => (scores[a.id] || 0) - (scores[b.id] || 0))
+      }
       return result
     }
     if (mode === "duel")
@@ -1794,6 +1805,7 @@
       speedStacks: 0,
       ghostTime: 0,
       starmanTime: 0,
+      tagProtection: 0,
       invulnerable: 0.75,
       spawnProtected: true,
       power: null,
@@ -1853,6 +1865,7 @@
     localObjectives = null
     makeMaze()
     resetTanks()
+    syncTagColors()
     bullets = []
     particles = []
     rings = []
@@ -2319,7 +2332,7 @@
         padding = radius + 1e-7
       if (t.x < minX - padding || t.x > maxX + padding || t.y < minY - padding || t.y > maxY + padding)
         continue
-      if (!impactOnly && (t.invulnerable > 0 || !canDamage(owner, t))) continue
+      if (!impactOnly && ((t.invulnerable > 0 && !tagMode()) || !canDamage(owner, t))) continue
       const hit = circleHit(x, y, dx, dy, t.x, t.y, radius)
       if (hit !== null && (!first || hit < first.at)) first = { at: hit, tank: t }
     }
@@ -2793,7 +2806,13 @@
       let stop = wall ? wall.t : 1
       const segmentTargets = []
       for (const other of tanks) {
-        if (!other.alive || other.invulnerable > 0 || !canDamage(t.id, other) || hit.has(other.id)) continue
+        if (
+          !other.alive ||
+          (other.invulnerable > 0 && !tagMode()) ||
+          !canDamage(t.id, other) ||
+          hit.has(other.id)
+        )
+          continue
         const at = circleHit(x, y, dx, dy, other.x, other.y, other.r + LASER_RADIUS)
         if (at !== null && at < stop) segmentTargets.push({ target: other, at })
       }
@@ -3224,6 +3243,7 @@
     updateHUD(true)
   }
   function hurt(t, b) {
+    if (tagMode()) return tagHit(t, b)
     if (
       !t.alive ||
       (t.invulnerable > 0 && !(b.kind === "starman" && (t.spawnProtected || t.starmanTime > 0))) ||
@@ -4612,14 +4632,27 @@
     a.godAdvance = Math.max(0, (a.godAdvance || 0) - dt)
     a.godDodgeTime = Math.max(0, (a.godDodgeTime || 0) - dt)
     godlikeProgress(t, a.godDestination, dt)
-    let enemy = tanks.find((o) => o.id === a.target && o.alive && isEnemy(t, o))
+    let enemy = tanks.find(
+      (o) =>
+        o.id === a.target &&
+        o.alive &&
+        isEnemy(t, o) &&
+        (localObjectives?.mode !== "tag" ||
+          (t.id === localObjectives.owner) !== (o.id === localObjectives.owner)),
+    )
     if (a.think <= 0) {
       a.think = d.think
       const distances = godlikeDistances(t, cellAt(t.x, t.y))
       let best = Infinity
       enemy = null
       for (const o of tanks) {
-        if (!o.alive || !isEnemy(t, o)) continue
+        if (
+          !o.alive ||
+          !isEnemy(t, o) ||
+          (localObjectives?.mode === "tag" &&
+            (t.id === localObjectives.owner) === (o.id === localObjectives.owner))
+        )
+          continue
         const steps = distances[cellAt(o.x, o.y)]
         let cost = (steps < 0 ? 1000 : steps) * CELL + distance(t, o) * 0.2
         if (o.id === a.target) cost *= 0.86
@@ -4734,7 +4767,13 @@
     let enemy = null,
       bestEnemy = Infinity
     for (const o of tanks) {
-      if (!o.alive || !isEnemy(t, o)) continue
+      if (
+        !o.alive ||
+        !isEnemy(t, o) ||
+        (localObjectives?.mode === "tag" &&
+          (t.id === localObjectives.owner) === (o.id === localObjectives.owner))
+      )
+        continue
       const cost = distance(t, o) * (o.id === a.target ? 0.85 : 1)
       if (cost < bestEnemy) {
         bestEnemy = cost
@@ -4860,7 +4899,10 @@
     phase = "roundOver"
     phaseTime = ROUND_END_SECONDS
     clearInput()
-    if (winner >= 0) {
+    const tag = currentRules().mode === "tag" && !currentRules().infinity
+    if (tag)
+      addLog(winner >= 0 ? winnerName(winner) + " was tagged the fewest times." : "Tag ends in a draw.")
+    else if (winner >= 0) {
       scores[winner]++
       if (mode === "room") {
         const winning = tanks.find((t) => t.id === winner)
@@ -4880,7 +4922,7 @@
     else cue()
     // The winning point belongs to these participants even if a seat changes
     // during the result delay. Freeze before spectators or swaps can mutate it.
-    if (winner >= 0 && scores[winner] >= currentRules().scoreTarget) {
+    if (tag || (winner >= 0 && scores[winner] >= currentRules().scoreTarget)) {
       finishLocalMatchStats(winner)
       localMatchResult = Object.freeze({
         winner,
@@ -5052,7 +5094,8 @@
     if (objectiveMode() && !suddenDeath()) {
       if (roundClock <= 0) {
         const leader = objectiveLeader()
-        if (leader >= 0) endLocalObjective(leader)
+        if (tagMode()) finishRound(leader)
+        else if (leader >= 0) endLocalObjective(leader)
         else beginLocalSuddenDeath()
         return
       }
@@ -5073,6 +5116,8 @@
       if (t.alive) {
         localTankActors[t.id] = t
         t.invulnerable = Math.max(0, t.invulnerable - dt)
+        t.tagProtection = Math.max(0, (t.tagProtection || 0) - dt)
+        if (t.tagProtection < 1e-9) t.tagProtection = 0
         if (t.invulnerable === 0) t.spawnProtected = false
         t.ammoRefillPending =
           (t.starmanTime > 0 && t.starmanTime <= dt) ||
@@ -5129,7 +5174,7 @@
         if (over < 0 || (over === 0 && !starA && !starB)) continue
         if ((starA || starB || a.ghostTime > 0 || b.ghostTime > 0) && wallBetweenCenters(a.x, a.y, dx, dy))
           continue
-        if (starA && starB && canDamage(a.id, b) && canDamage(b.id, a)) {
+        if (!tagMode() && starA && starB && canDamage(a.id, b) && canDamage(b.id, a)) {
           hurt(a, { owner: b.id, kind: "starman" })
           hurt(b, { owner: a.id, kind: "starman" })
           continue
@@ -5319,6 +5364,7 @@
     )
     setStyle(label, "--weapon-color", label.style.color)
     const buffs = []
+    if (player.tagProtection > 0) buffs.push("TAG SAFE " + Math.ceil(player.tagProtection) + "s")
     if (player.shield > 0) buffs.push("SHD×" + shieldCount(player) + " " + Math.ceil(player.shield) + "s")
     if (player.speedTime > 0)
       buffs.push("SPD×" + speedCount(player) + " " + Math.ceil(player.speedTime) + "s")
@@ -5356,7 +5402,7 @@
       entries = scoreboardEntries(rules),
       scored = entries.filter((t) => !t.survivalEnemy),
       target = rules.infinity ? rules.infinityTarget : rules.scoreTarget,
-      pipCount = rules.infinity ? 0 : Math.min(10, target)
+      pipCount = rules.infinity || rules.mode === "tag" ? 0 : Math.min(10, target)
     document.body.classList.toggle("many-sides", scored.length > 4)
     // Include member state and the score target: partial eliminations and settings
     // changes must refresh even while the team itself is still alive.
@@ -5389,7 +5435,7 @@
               .join("")
           : escapeHTML(t.meta)
         const points =
-          t.survivalEnemy || rules.infinity
+          t.survivalEnemy || rules.infinity || rules.mode === "tag"
             ? ""
             : `<div class="score-pips">${Array.from({ length: pipCount }, (_, n) => `<i class="${n < Math.ceil((scores[t.id] / target) * pipCount) ? "on" : ""}"></i>`).join("")}</div>`
         return `<div class="roster-row ${!t.alive ? "out" : ""}${t.survivalEnemy ? " survival-enemies" : ""}" style="--player:${paintColor(t.color)}"><div class="avatar">${tankSvg()}</div><div class="player-info"><div class="player-name${t.members?.length ? " lineup-group-name" : t.local ? " local-pilot" : ""}">${escapeHTML(t.name)}</div><div class="player-meta">${details}</div>${points}</div>${t.survivalEnemy ? "" : `<div class="score">${scores[t.id]}</div>`}</div>`
@@ -5398,7 +5444,7 @@
     $("miniScores").innerHTML = scored
       .map(
         (t) =>
-          `<span class="mini-score" style="--player:${paintColor(t.color)};opacity:${t.alive ? 1 : 0.4}" title="${escapeHTML(t.name)}" aria-label="${escapeHTML(t.name)}: ${scores[t.id]} points"><i></i>${mode === "solo" ? escapeHTML(t.name) + " " : ""}${scores[t.id]}</span>`,
+          `<span class="mini-score" style="--player:${paintColor(t.color)};opacity:${t.alive ? 1 : 0.4}" title="${escapeHTML(t.name)}" aria-label="${escapeHTML(t.name)}: ${scores[t.id]} ${rules.mode === "tag" ? "times tagged" : "points"}"><i></i>${mode === "solo" ? escapeHTML(t.name) + " " : ""}${scores[t.id]}</span>`,
       )
       .join("")
   }
@@ -5468,8 +5514,22 @@
       setText("announceSub", "")
     } else if (phase === "roundOver") {
       announce.hidden = false
-      setText("announceTop", roundWinner >= 0 ? "ONE POINT CLOSER" : "NO POINTS AWARDED")
-      setText("announceMain", roundWinner < 0 ? "ROUND DRAW" : winnerName(roundWinner) + " WINS")
+      setText(
+        "announceTop",
+        currentRules().mode === "tag"
+          ? "FEWEST TIMES TAGGED WINS"
+          : roundWinner >= 0
+            ? "ONE POINT CLOSER"
+            : "NO POINTS AWARDED",
+      )
+      setText(
+        "announceMain",
+        roundWinner < 0
+          ? currentRules().mode === "tag"
+            ? "MATCH DRAW"
+            : "ROUND DRAW"
+          : winnerName(roundWinner) + " WINS",
+      )
       $("announceMain").style.color = paintColor(
         roundWinner < 0
           ? "#eff2df"
@@ -5477,7 +5537,8 @@
       )
       setText(
         "announceSub",
-        roundWinner >= 0 && scores[roundWinner] >= currentRules().scoreTarget
+        currentRules().mode === "tag" ||
+          (roundWinner >= 0 && scores[roundWinner] >= currentRules().scoreTarget)
           ? "Match complete."
           : "New maze in " + Math.ceil(phaseTime) + "…",
       )
@@ -5631,6 +5692,7 @@
     return image
   }
   function tankLabel(t) {
+    const suffix = t.tagIt ? ", IT" : ""
     const member =
       mode === "room"
         ? localRoom.players.find((p) => p.id === t.id)
@@ -5638,10 +5700,12 @@
           ? roomMember(t.id)
           : null
     if (t.survivalEnemy || t.bot || t.human === false || member?.kind === "bot")
-      return (typeof window !== "undefined" && window.leqraCallsigns?.botName(t.name, true)) || t.name
-    if (t.id !== localPlayerID() && t.id !== secondaryID() && mode !== "duel") return t.name
+      return (
+        ((typeof window !== "undefined" && window.leqraCallsigns?.botName(t.name, true)) || t.name) + suffix
+      )
+    if (t.id !== localPlayerID() && t.id !== secondaryID() && mode !== "duel") return t.name + suffix
     const index = member?.kind === "local" || t.localIndex === 1 || (mode === "duel" && t.id === 1) ? 1 : 0
-    return pilotIdentity(index, t, index === 1).label
+    return pilotIdentity(index, t, index === 1).label + suffix
   }
   function wrapTankLabel(label, maxWidth, measure) {
     const lines = []
@@ -5942,6 +6006,15 @@
       starman = t.starmanTime > 0
     ctx.save()
     ctx.translate(t.x, t.y)
+    if (t.tagProtection > 0) {
+      ctx.strokeStyle = paintColor(COLORS[0])
+      ctx.lineWidth = 2
+      ctx.setLineDash([4, 3])
+      ctx.beginPath()
+      ctx.arc(0, 0, 31, 0, TAU)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
     if (t.shield > 0) {
       ctx.strokeStyle = paintColor(POWER.shield.color)
       ctx.lineWidth = 1.6
@@ -10572,6 +10645,11 @@
           ),
       ),
     )
+    if (s.objectives?.mode === "tag")
+      for (const t of s.tanks) {
+        t.color = COLORS[t.id === s.objectives.owner ? 1 : 0]
+        t.tagIt = t.id === s.objectives.owner
+      }
     s.tankMap = new Map(s.tanks.map((t) => [t.id, t]))
     s.bulletMap = new Map(s.bullets.map((b) => [b.id, b]))
     online.buffer.push(s, now)
@@ -11058,6 +11136,12 @@
     t.speedStacks = t.speedTime > 0 ? source?.speedStacks || 0 : 0
     t.ghostTime = Math.max(0, (source?.ghostTime || 0) - age)
     t.starmanTime = Math.max(0, (source?.starmanTime || 0) - age)
+    t.tagProtection = Math.max(0, (source?.tagProtection || 0) - age)
+    if (t.tagProtection < 1e-9) t.tagProtection = 0
+    if (source?.tagIt !== undefined) {
+      t.tagIt = source.tagIt
+      t.color = source.color
+    }
     return t
   }
   // One render pass per animation frame. Own fire is cosmetic-predicted; other
@@ -12282,7 +12366,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(ROOM_SETUP_KEY) || "null")
       if (saved?.version === 2) {
-        const modes = ["elimination", "ctf", "koth", "survival", "infinity"]
+        const modes = ["elimination", "ctf", "koth", "survival", "tag", "infinity"]
         for (const key of modes)
           try {
             const raw = saved.modes?.[key]
@@ -12433,7 +12517,57 @@
   }
   function objectiveMode() {
     const r = currentRules()
-    return !r.infinity && ["ctf", "koth"].includes(r.mode)
+    return !r.infinity && ["ctf", "koth", "tag"].includes(r.mode)
+  }
+  function tagMode(rules = currentRules()) {
+    return !rules.infinity && rules.mode === "tag"
+  }
+  function tagColor(id, objective = objectiveState()) {
+    return COLORS[objective?.mode === "tag" && objective.owner === id ? 1 : 0]
+  }
+  function syncTagColors() {
+    if (tagMode())
+      for (const t of tanks) {
+        t.color = tagColor(t.id)
+        t.tagIt = objectiveState()?.owner === t.id
+      }
+  }
+  function tagHit(t, attack) {
+    const objective = localObjectives,
+      owner = tanks.find((p) => p.id === attack.owner)
+    if (!objective || objective.mode !== "tag" || !t.alive || !owner || owner.id === t.id) return false
+    if (owner.id !== objective.owner && t.id !== objective.owner) {
+      t.tagProtection = 0
+      return false
+    }
+    if (t.invulnerable > 0 || t.starmanTime > 0 || (owner.id === objective.owner && t.tagProtection > 0))
+      return false
+    if (t.shield > 0 && attack.kind !== "starman") {
+      t.shieldCharges = shieldCount(t) - 1
+      if (!t.shieldCharges) {
+        t.shield = 0
+        Net.refillAmmo(t)
+      }
+      t.invulnerable = 0.35
+      t.spawnProtected = false
+      burst(t.x, t.y, POWER.shield.color, 20, 125)
+      addRing(t.x, t.y, POWER.shield.color, 58)
+      shieldSound()
+      return false
+    }
+    if (owner.id === objective.owner) {
+      objective.owner = t.id
+      scores[t.id] = (scores[t.id] || 0) + 1
+      syncTagColors()
+      for (const tank of tanks) if (tank.ai) tank.ai.think = 0
+      addLog(t.name + " is IT, tagged " + scores[t.id] + " time" + (scores[t.id] === 1 ? "" : "s") + ".")
+      addRing(t.x, t.y, t.color, 48)
+    } else {
+      owner.tagProtection = 2
+      addRing(owner.x, owner.y, COLORS[0], 40)
+    }
+    updateHUD(true)
+    return false
   }
   function survivalMode(rules = currentRules()) {
     return !rules.infinity && rules.mode === "survival"
@@ -12487,7 +12621,7 @@
   function validateRoomRules(r) {
     if (
       !r ||
-      !["elimination", "ctf", "koth", "survival"].includes(r.mode) ||
+      !["elimination", "ctf", "koth", "survival", "tag"].includes(r.mode) ||
       !["teams", "ffa"].includes(r.teamMode) ||
       !["compact", "standard", "large", "huge", "giant", "ultrawide"].includes(r.mapSize) ||
       !["superfast", "fast", "normal", "slow", "off"].includes(r.pickupRate)
@@ -12549,6 +12683,7 @@
       throw Error("Choose a palette color for each team.")
     return {
       ...JSON.parse(JSON.stringify(r)),
+      ...(r.mode === "tag" && !r.infinity ? { teamMode: "ffa" } : {}),
       weapons,
       teamNames,
       teamColors: [...teamColors],
@@ -12723,24 +12858,27 @@
           ctf: "CAPTURE THE FLAG",
           koth: "KING OF THE HILL",
           survival: "SURVIVAL",
+          tag: "TAG",
         }[r.mode]
   }
   function modeInstructions() {
     const rules = currentRules()
     return rules.infinity
       ? "Gain a point for each kill and lose a point each time the tank is destroyed."
-      : survivalMode(rules)
-        ? "Clear " +
-          rules.scoreTarget +
-          " wave" +
-          (rules.scoreTarget === 1 ? "" : "s") +
-          " together before each timer runs out. Fallen squadmates return between waves." +
-          (rules.scoreTarget >= 5 ? " A boss arrives every fifth wave." : "")
-        : rules.mode === "ctf"
-          ? "Steal an enemy flag and bring it to the allied base. The allied flag must be home."
-          : rules.mode === "koth"
-            ? "Hold the hill alone or with allies. Opposing sides contest it; nobody scores."
-            : "Eliminate every opposing side to win the round."
+      : rules.mode === "tag"
+        ? "Red is IT. Hit blue to pass IT; each tag adds one to the new IT tank’s count. Blue hits red for two seconds of tag protection. Blue hits blue cancel the target’s protection. Fewest times tagged when time ends wins."
+        : survivalMode(rules)
+          ? "Clear " +
+            rules.scoreTarget +
+            " wave" +
+            (rules.scoreTarget === 1 ? "" : "s") +
+            " together before each timer runs out. Fallen squadmates return between waves." +
+            (rules.scoreTarget >= 5 ? " A boss arrives every fifth wave." : "")
+          : rules.mode === "ctf"
+            ? "Steal an enemy flag and bring it to the allied base. The allied flag must be home."
+            : rules.mode === "koth"
+              ? "Hold the hill alone or with allies. Opposing sides contest it; nobody scores."
+              : "Eliminate every opposing side to win the round."
   }
   // Read one short tip during each ordinary countdown. Boss equipment keeps the
   // same space on boss waves; selection never advances just because the HUD redraws.
@@ -12751,7 +12889,16 @@
       add = (list, id, text) => list.push({ id, text })
     const gameMode = mode === "solo" || mode === "duel" ? "elimination" : rules.mode,
       teams = rules.teamMode === "teams"
-    if (gameMode === "survival") {
+    if (gameMode === "tag") {
+      add(modeTips, "tag-roles", "Red is IT. Hit a blue tank to pass IT and add one to its tag count.")
+      add(modeTips, "tag-protection", "Blue hits red to gain two seconds of tag protection.")
+      add(modeTips, "tag-cancel", "Blue hits blue to cancel the target’s tag protection.")
+      add(
+        modeTips,
+        "tag-win",
+        "The fewest times tagged wins when the timer ends. A tied lowest count is a draw.",
+      )
+    } else if (gameMode === "survival") {
       add(
         modeTips,
         "survival-target",
@@ -12952,11 +13099,13 @@
         : "ENDLESS"
       : r.mode === "survival"
         ? r.scoreTarget + " WAVES"
-        : r.mode === "koth"
-          ? r.scoreTarget + " HILL POINTS"
-          : r.mode === "ctf"
-            ? r.scoreTarget + " CAPTURES"
-            : "FIRST TO " + r.scoreTarget
+        : r.mode === "tag"
+          ? "FEWEST TIMES TAGGED"
+          : r.mode === "koth"
+            ? r.scoreTarget + " HILL POINTS"
+            : r.mode === "ctf"
+              ? r.scoreTarget + " CAPTURES"
+              : "FIRST TO " + r.scoreTarget
   }
   function isRoomHost() {
     return roomData()?.host === localPlayerID()
@@ -12996,6 +13145,12 @@
       name: "Survival",
       help: "Survive each wave. Bosses grow from Medium to Hard to Godlike.",
       icon: '<path d="m12 2 8 3v7c0 5-8 10-8 10S4 17 4 12V5l8-3Z"/><path d="M12 7v9m-4-5h8"/>',
+    },
+    {
+      id: "tag",
+      name: "Tag",
+      help: "Red is IT. Pass it on; the fewest times tagged wins when time ends.",
+      icon: '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="m11 7 6 3-2 3m0-3 2-1M8 10l-3 5m3-3 4 5"/>',
     },
     {
       id: "infinity",
@@ -13124,11 +13279,13 @@
       ? defaults
       : { ...r, scoreTarget: defaults.scoreTarget, timeLimit: defaults.timeLimit }
     const teamMode =
-      value === "ctf" || value === "survival"
-        ? "teams"
-        : r.infinity
-          ? saved?.teamMode || defaults.teamMode
-          : r.teamMode
+      value === "tag"
+        ? "ffa"
+        : value === "ctf" || value === "survival"
+          ? "teams"
+          : r.infinity
+            ? saved?.teamMode || defaults.teamMode
+            : r.teamMode
     return validateRoomRules({
       ...base,
       ...(saved || {}),
@@ -13194,7 +13351,7 @@
       format = $("roomTeamMode"),
       map = $("roomMapSize"),
       portrait = $("roomPortraitMaze"),
-      teamsOnly = !infinite && (value === "ctf" || value === "survival")
+      teamsOnly = !infinite && (value === "ctf" || value === "survival" || value === "tag")
     $("roomMapSizeLabel").hidden = $("roomPortraitLabel").hidden = $("roomPortraitHelp").hidden = false
     if (format) {
       format.value = rules.teamMode
@@ -13227,7 +13384,9 @@
       $("roomFormatHelp").textContent = teamsOnly
         ? value === "ctf"
           ? "Capture the Flag uses two teams."
-          : "All squad tanks share one team."
+          : value === "tag"
+            ? "Tag is free-for-all. Red is IT; all other tanks are blue."
+            : "All squad tanks share one team."
         : ""
       $("roomFormatHelp").hidden = !teamsOnly
     }
@@ -13774,8 +13933,8 @@
       $("rule-infinityBotSpawnRate-" + level).disabled = !showBotOptions || !editable
     for (const key of ["scoreTarget", "timeLimit", "pickupRate"]) {
       const input = $("rule-" + key)
-      input.parentElement.hidden = infinite
-      input.disabled = infinite || !editable
+      input.parentElement.hidden = infinite || (m === "tag" && key === "scoreTarget")
+      input.disabled = infinite || (m === "tag" && key === "scoreTarget") || !editable
     }
     $("rule-weapon-options").hidden = infinite
     $("rule-pickup-density").hidden = false
@@ -13786,9 +13945,10 @@
         "Gain one point for a kill and lose one each time the tank is destroyed. Set the score target to 0 for endless play."
       return
     }
-    $("rule-respawnSeconds").parentElement.hidden = m === "elimination" || m === "survival"
+    $("rule-respawnSeconds").parentElement.hidden = m === "elimination" || m === "survival" || m === "tag"
     $("rule-scoreTarget").max = m === "koth" ? 300 : 20
-    $("rule-respawnSeconds").disabled = m === "elimination" || m === "survival" || !isRoomEditable()
+    $("rule-respawnSeconds").disabled =
+      m === "elimination" || m === "survival" || m === "tag" || !isRoomEditable()
     $("ruleTimeLabel").textContent = m === "survival" ? "WAVE TIME LIMIT (SECONDS)" : "TIME LIMIT (SECONDS)"
     $("ruleScoreLabel").textContent =
       m === "survival"
@@ -13811,20 +13971,22 @@
         : "") +
       pickupHelpText({ ...rules, pickupRate: $("rule-pickupRate").value || rules.pickupRate, weapons }, false)
     $("rule-help").textContent =
-      m === "survival"
-        ? "One to four squad tanks; all-bot squads are welcome. Clear each wave before its timer expires. A squad wipe ends the run. Between waves, a two-second break leads to a new maze and a three-second countdown." +
-          (waveTarget >= 5
-            ? " Medium debuts as the wave 5 boss" +
-              (waveTarget >= 10 ? ", Hard at wave 10" : "") +
-              (waveTarget >= 15 ? ", and Godlike at wave 15" : "") +
-              ". Each joins regular waves afterward."
-            : "") +
-          " Restarting a failed wave keeps that wave’s maze."
-        : m === "ctf"
-          ? "Two numbered teams. Carry the enemy flag home; your own flag must be at base. Dropped flags return after 12s. Respawns are enabled. A tied time limit triggers sudden death: last side surviving wins."
-          : m === "koth"
-            ? "Teams or Free-for-all. Hold the marked hill for 1 point per second. Contested hills give no points. Respawns are enabled. A tied time limit triggers sudden death: last side surviving wins."
-            : "Last side standing wins a round. No respawns until the next round."
+      m === "tag"
+        ? "Red is IT. Hit blue to pass IT and add one to the recipient’s tag count. Blue hits red to gain two seconds of tag protection; blue hits blue cancel the target’s protection. Tanks are never destroyed. The lowest tag count wins when time ends; tied lowest counts draw."
+        : m === "survival"
+          ? "One to four squad tanks; all-bot squads are welcome. Clear each wave before its timer expires. A squad wipe ends the run. Between waves, a two-second break leads to a new maze and a three-second countdown." +
+            (waveTarget >= 5
+              ? " Medium debuts as the wave 5 boss" +
+                (waveTarget >= 10 ? ", Hard at wave 10" : "") +
+                (waveTarget >= 15 ? ", and Godlike at wave 15" : "") +
+                ". Each joins regular waves afterward."
+              : "") +
+            " Restarting a failed wave keeps that wave’s maze."
+          : m === "ctf"
+            ? "Two numbered teams. Carry the enemy flag home; your own flag must be at base. Dropped flags return after 12s. Respawns are enabled. A tied time limit triggers sudden death: last side surviving wins."
+            : m === "koth"
+              ? "Teams or Free-for-all. Hold the marked hill for 1 point per second. Contested hills give no points. Respawns are enabled. A tied time limit triggers sudden death: last side surviving wins."
+              : "Last side standing wins a round. No respawns until the next round."
   }
   function readRuleTeamSettings(rules) {
     const count = activeTeamCount(rules),
@@ -15538,6 +15700,16 @@
       initLocalSurvival()
       return
     }
+    if (tagMode()) {
+      const active = tanks.filter((t) => t.alive)
+      localObjectives = {
+        mode: "tag",
+        owner: active.length ? active[Math.floor(Math.random() * active.length)].id : -1,
+        flags: [],
+      }
+      syncTagColors()
+      return
+    }
     const p = center(Math.floor(rows / 2) * cols + Math.floor(cols / 2))
     localObjectives = {
       mode: currentRules().mode,
@@ -15670,13 +15842,15 @@
   }
   function objectiveLeader() {
     const groups = new Map()
-    for (const t of tanks) if (!groups.has(teamKey(t))) groups.set(teamKey(t), t)
-    let top = -1,
+    for (const t of tanks)
+      if ((currentRules().mode !== "tag" || t.alive) && !groups.has(teamKey(t))) groups.set(teamKey(t), t)
+    const tag = currentRules().mode === "tag"
+    let top = tag ? Infinity : -1,
       winner = -1,
       tie = false
     for (const t of groups.values()) {
       const s = scores[t.id]
-      if (s > top) {
+      if (tag ? s < top : s > top) {
         top = s
         winner = t.id
         tie = false
@@ -15687,6 +15861,15 @@
   function stepLocalObjectives(dt) {
     const o = localObjectives
     if (!o || phase !== "playing") return
+    if (o.mode === "tag") {
+      const active = tanks.filter((t) => t.alive)
+      if (!active.some((t) => t.id === o.owner)) {
+        o.owner = active.length ? active[Math.floor(Math.random() * active.length)].id : -1
+      }
+      syncTagColors()
+      if (roundClock <= 0) finishRound(objectiveLeader())
+      return
+    }
     if (o.suddenDeath) {
       stepLocalSuddenDeath()
       return
@@ -16079,6 +16262,11 @@
         clock = Math.ceil(state.breakTime) + "s"
         urgent = false
       }
+    } else if (on && o?.mode === "tag") {
+      const holder = tanks.find((t) => t.id === o.owner)
+      setText("objectiveModeLabel", "TAG")
+      setText("objectiveStatus", holder ? tankLabel(holder) : "WAITING FOR IT")
+      label = "TIMES TAGGED"
     } else if (on && o) {
       setText("objectiveModeLabel", o.mode === "ctf" ? "CAPTURE THE FLAG" : "KING OF THE HILL")
       setText(
@@ -16100,11 +16288,14 @@
       )
     }
     $("objectiveBar").classList.toggle("sudden-death", !!o?.suddenDeath)
+    $("objectiveBar").classList.toggle("tag-mode", on && o?.mode === "tag")
     if (mode !== "online") setText("bestInline", "")
     const target = document.querySelector(".sidebar .target"),
       targetText = String(displayScoreTarget(sidebarRules()))
     if (target.textContent !== targetText) target.textContent = targetText
-    if (objectiveMode()) label = currentRules().mode === "ctf" ? "FLAGS" : "HILL"
+    if (objectiveMode())
+      label =
+        currentRules().mode === "tag" ? "TIMES TAGGED" : currentRules().mode === "ctf" ? "FLAGS" : "HILL"
     setText("arenaStatus", status)
     $("arenaStatusLabel").hidden = !status
     setText("roundLabel", label)
@@ -18118,6 +18309,7 @@
         copy.team = tank.team
         copy.score = scores[tank.id] || 0
         copy.winner = !!winning && teamKey(tank) === teamKey(winning)
+        if (currentRules().mode === "tag") copy.color = tank.color
       }
       return Object.freeze(copy)
     })
@@ -18180,11 +18372,13 @@
     const modeName =
       mode === "survival"
         ? "SURVIVAL"
-        : mode === "ctf"
-          ? "CAPTURE THE FLAG"
-          : mode === "koth"
-            ? "KING OF THE HILL"
-            : "ELIMINATION"
+        : mode === "tag"
+          ? "TAG"
+          : mode === "ctf"
+            ? "CAPTURE THE FLAG"
+            : mode === "koth"
+              ? "KING OF THE HILL"
+              : "ELIMINATION"
     $("victorySummary").textContent =
       modeName +
       ", " +
@@ -18197,13 +18391,19 @@
     title.id = "matchStatsTitle"
     title.textContent = "PLAYER RESULTS"
     const count = document.createElement("span")
-    count.textContent = rows.length + " PILOTS, " + eliminations + " ELIMINATIONS"
+    count.textContent =
+      rows.length +
+      " PILOTS" +
+      (mode === "tag" ? ", FEWEST TIMES TAGGED WINS" : ", " + eliminations + " ELIMINATIONS")
     head.append(title, count)
     section.append(head)
-    const columns = [
-      ["eliminations", "Eliminations", "Enemy tanks destroyed"],
-      ["deaths", "Deaths", "All combat deaths"],
-    ]
+    const columns =
+      mode === "tag"
+        ? [["score", "Times tagged", "Lower is better"]]
+        : [
+            ["eliminations", "Eliminations", "Enemy tanks destroyed"],
+            ["deaths", "Deaths", "All combat deaths"],
+          ]
     if (rows.some((p) => p.selfDestructs > 0))
       columns.push(["selfDestructs", "Self-destructs", "Self-inflicted weapon deaths"])
     if (rows.some((p) => p.teamKills > 0) || currentRules().friendlyFire)
@@ -18566,6 +18766,8 @@
     syncResultActions()
     const entries = matchResultEntries(report, matchTanks),
       frozen = !!report?.players?.length
+    if (currentRules().mode === "tag")
+      entries.sort((a, b) => (a.score ?? scores[a.id] ?? 0) - (b.score ?? scores[b.id] ?? 0))
     const winning = frozen
         ? entries.find((p) => p.winner)
         : matchTanks.find((t) => t.id === winner) || entries.find((t) => t.id === winner),
@@ -18598,7 +18800,10 @@
     $("victoryMembers").innerHTML = localLost
       ? winnerHTML + " WINS"
       : members.map(resultPilotIdentityHTML).join(", ")
-    if (winner < 0) $("victoryMessage").textContent = "No side survived or remained in the room."
+    if (currentRules().mode === "tag")
+      $("victoryMessage").textContent =
+        winner < 0 ? "The lowest tag count is tied." : "The fewest times tagged wins."
+    else if (winner < 0) $("victoryMessage").textContent = "No side survived or remained in the room."
     else if (localLost)
       $("victoryMessage").innerHTML = winnerHTML + " takes the match. Ready for another battle?"
     else if (!localWon) $("victoryMessage").innerHTML = winnerHTML + " takes the match."

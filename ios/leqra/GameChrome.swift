@@ -168,12 +168,24 @@ struct ArenaStatusBar: View {
         HStack(spacing: embedded ? 12 : 6) {
             if embedded {
                 inlineIdentity
-                if infinity { inlineInfinityStatus } else { finiteStatus }
+                if infinity {
+                    inlineInfinityStatus
+                } else if session.effectiveRules.isTag {
+                    tagStatus
+                } else {
+                    finiteStatus
+                }
             } else {
                 identity
-                if infinity { infinityStatus } else { finiteStatus }
+                if infinity {
+                    infinityStatus
+                } else if session.effectiveRules.isTag {
+                    tagStatus
+                } else {
+                    finiteStatus
+                }
             }
-            if infinity { leaderboard }
+            if infinity || session.effectiveRules.isTag { leaderboard }
         }.foregroundStyle(WebStyle.text).padding(.horizontal, embedded ? 4 : 12)
             .padding(.vertical, embedded ? 0 : 8)
             .frame(minHeight: embedded ? nil : preview || !infinity ? 52 : 39)
@@ -268,6 +280,56 @@ struct ArenaStatusBar: View {
             Text(clock).foregroundStyle(WebStyle.accent)
         }.font(WebStyle.mono())
     }
+    private var tagStatus: some View {
+        Group {
+            if embedded || NativePlatform.isDesktop {
+                HStack(spacing: 6) {
+                    tagCounts
+                    tagClock
+                    tagOwnerLabel
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            tagCounts.fixedSize(horizontal: true, vertical: false)
+                        }.frame(height: 14).accessibilityIdentifier("tagCountsScroll")
+                        tagClock
+                    }
+                    tagOwnerLabel
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.font(WebStyle.mono())
+    }
+    private var tagCounts: some View {
+        HStack(spacing: 6) {
+            Text("ITs:")
+            HStack(spacing: 5) {
+                ForEach(scoreSides.prefix(8)) { entry in
+                    Text("\(entry.score)").foregroundStyle(WebStyle.paint(entry.colorIndex))
+                }
+            }.accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    scoreSides.prefix(8).map { entry in
+                        entry.displayName + (session.localPilotSeat(entry.id).map { " (P\($0))" } ?? "")
+                            + ": \(entry.score) ITs"
+                    }.joined(separator: ", ")
+                )
+                .accessibilityIdentifier("gameScore")
+        }
+    }
+    private var tagClock: some View {
+        Text(clock).foregroundStyle(WebStyle.accent).fixedSize().accessibilityIdentifier("tagClock")
+    }
+    @ViewBuilder private var tagOwnerLabel: some View {
+        if let it = session.snapshot.tanks.first(where: { $0.id == session.snapshot.objectives?.owner }) {
+            let seat = session.localPilotSeat(it.id)
+            Text("IT: " + CallsignPolicy.displayName(it.name, bot: it.bot) + (seat.map { " (P\($0))" } ?? ""))
+                .fontWeight(seat == nil ? .regular : .bold)
+                .foregroundStyle(WebStyle.paint(1)).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("tagOwner")
+        }
+    }
     private var leaderboard: some View {
         Button {
             if showcase == nil { session.showScores.toggle() }
@@ -288,6 +350,7 @@ struct ArenaStatusBar: View {
     }
     private var title: String {
         if let showcase { return showcase.title }
+        if session.effectiveRules.isTag { return "Tag" }
         if preview {
             return infinity
                 ? ((session.room?.infinityPublic ?? session.publicInfinitySelected)
@@ -343,7 +406,8 @@ struct PilotLoadoutView: View {
         showcasePilot.map { $0.name + " (P1)" } ?? (seat == 1 ? session.secondaryIdentity : session.identity)
     }
     private var paint: Int {
-        showcasePilot?.colorIndex ?? (seat == 1 ? session.secondaryPaint : session.colorIndex)
+        showcasePilot?.colorIndex
+            ?? (seat == 1 ? session.secondaryPaint : session.localTank?.colorIndex ?? session.colorIndex)
     }
     var body: some View {
         Group {
@@ -539,7 +603,9 @@ struct ArenaStandings: View {
                     .foregroundStyle(session.followError.isEmpty ? WebStyle.soft : WebStyle.danger)
                     .font(.system(size: 11)).fixedSize(horizontal: false, vertical: true).padding(10)
             }
-            Text("+1 per kill, -1 per death").font(.system(size: 11)).foregroundStyle(WebStyle.soft).padding(
+            Text(session.effectiveRules.isTag ? "Fewest ITs wins" : "+1 per kill, -1 per death").font(
+                .system(size: 11)
+            ).foregroundStyle(WebStyle.soft).padding(
                 10)
         }.frame(width: selecting ? 245 : 205).frame(maxHeight: 330)
             .accessibilityElement(children: .contain).accessibilityIdentifier("arenaStandings")
@@ -561,7 +627,8 @@ struct ArenaStandings: View {
                 Image(systemName: "eye").font(.system(size: 10)).accessibilityHidden(true)
             }
             Spacer(minLength: 2)
-            Text("\(entry.score)").bold().monospacedDigit()
+            Text(session.effectiveRules.isTag ? "\(entry.score) ITs" : "\(entry.score)").bold()
+                .monospacedDigit()
         }.font(.system(size: 12)).foregroundStyle(WebStyle.paint(entry.colorIndex)).padding(.vertical, 5)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: selecting ? 44 : 0, alignment: .leading)

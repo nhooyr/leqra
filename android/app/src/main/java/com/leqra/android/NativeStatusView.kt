@@ -66,6 +66,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
         private set
 
     private var scoreKey: String? = null
+    private var tagMode = false
     val leaderboardButton: View
         get() = scores
 
@@ -93,6 +94,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     }
 
     fun showShowcase(snapshot: ArenaSnapshot, localID: Int, fps: Int, ping: Int, showFPS: Boolean) {
+        tagMode = false
         showTitle("● PUBLIC INFINITY")
         count.value("${snapshot.players} online")
         count.visibility = View.VISIBLE
@@ -190,9 +192,9 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
         val height = context.dp(if (inline) 32 else if (preview) 52 else 39)
         if (minimumHeight != height) minimumHeight = height
         val finiteVisibility = if (infinity) View.GONE else View.VISIBLE
-        round.visibility = finiteVisibility
+        round.visibility = if (tagMode) View.GONE else finiteVisibility
         clock.visibility = finiteVisibility
-        scores.visibility = if (infinity) View.VISIBLE else View.GONE
+        scores.visibility = if (infinity || tagMode) View.VISIBLE else View.GONE
         scores.contentDescription = "Leaderboard"
     }
 
@@ -209,8 +211,22 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
         val preview = session.screen != Screen.PLAYING
         val public = session.room?.optBoolean("infinityPublic") ?: session.publicSelected
         val infinity = if (preview) public || session.rules.infinity else session.infinity
+        tagMode = !infinity && session.rules.mode == "tag"
         val name =
-            if (preview) {
+            if (tagMode) {
+                if (preview) "TAG"
+                else {
+                    val it =
+                        session.snapshot.tanks.firstOrNull {
+                            it.id == session.snapshot.objectives?.owner
+                        }
+                    val seat =
+                        if (it?.id == session.localID) 1
+                        else if (it?.id == session.localID2) 2 else 0
+                    "TAG, IT: " +
+                        (it?.let { PilotIdentity.label(it.name, it.bot, seat) } ?: "WAITING")
+                }
+            } else if (preview) {
                 if (infinity) if (public) "PUBLIC INFINITY" else "INFINITY" else ""
             } else if (infinity) {
                 if (session.online && (session.room == null || public)) "PUBLIC INFINITY"
@@ -269,12 +285,13 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
             val teams = session.rules.teamMode == "teams"
             val entries = session.snapshot.leaderboard
             val key =
-                "$teams:" +
+                "$teams:$tagMode:" +
                     entries.joinToString { "${it.id}:${it.team}:${it.colorIndex}:${it.score}" }
             if (key != scoreKey) {
                 scoreKey = key
                 score.setTextColor(NativeStyle.text)
                 val values = SpannableStringBuilder()
+                if (tagMode) values.append("ITs:")
                 val shownTeams = HashSet<Int>()
                 var shown = 0
                 for (entry in entries) {

@@ -75,6 +75,13 @@ internal fun matchOutcome(
     val report = snapshot.matchStats
     val winner = winnerPresentation(snapshot, rules, primaryID, secondaryID, member)
     val win = "${winner.label} WINS"
+    if (!rules.infinity && rules.mode == "tag") {
+        val id = snapshot.result?.id ?: snapshot.winner
+        if (id < 0) return MatchOutcome("MATCH DRAW", "Fewest ITs wins")
+        val count =
+            snapshot.tanks.firstOrNull { it.id == id }?.score ?: snapshot.scores.getOrElse(id) { 0 }
+        return MatchOutcome(win, "$count ITs, fewest wins", winner.color, winner.bold)
+    }
     if (snapshot.result != null)
         return MatchOutcome(win, winnerColor = winner.color, boldTitle = winner.bold)
     snapshot.objectives?.survival?.let {

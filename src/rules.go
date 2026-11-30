@@ -48,11 +48,14 @@ func validateRules(r MatchRules) error {
 	if err := validateTeamNames(r.TeamNames); err != nil {
 		return err
 	}
-	if r.Mode != "elimination" && r.Mode != "ctf" && r.Mode != "koth" && r.Mode != "survival" {
-		return errors.New("Choose Elimination, Capture the Flag, King of the Hill, or Survival.")
+	if r.Mode != "elimination" && r.Mode != "ctf" && r.Mode != "koth" && r.Mode != "survival" && r.Mode != "tag" {
+		return errors.New("Choose Elimination, Capture the Flag, King of the Hill, Survival, or Tag.")
 	}
 	if r.TeamMode != "teams" && r.TeamMode != "ffa" {
 		return errors.New("Choose Teams or Free-for-all.")
+	}
+	if !r.Infinity && r.Mode == "tag" && r.TeamMode != "ffa" {
+		return errors.New("Tag requires Free-for-all.")
 	}
 	if !r.Infinity && r.Mode == "survival" && r.TeamMode != "teams" {
 		return errors.New("Survival requires Teams; every player joins the same squad.")

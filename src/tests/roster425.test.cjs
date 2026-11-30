@@ -491,6 +491,7 @@ test("a bot moves after detonating its grenade when a shielded target survives",
     objectiveGoal: () => null,
     rnd: () => 1,
     currentRules: () => ({ friendlyFire: false }),
+    localObjectives: null,
     rayWalls: () => null,
     blastEffect() {},
     hurt(t) {

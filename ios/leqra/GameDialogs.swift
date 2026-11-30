@@ -73,7 +73,7 @@ struct PauseCard: View {
                     actions
                 }
             }
-            if session.isInfinity {
+            if session.isInfinity || session.effectiveRules.isTag {
                 WebPanel {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("LEADERBOARD").font(WebStyle.mono()).foregroundStyle(WebStyle.accent)
@@ -93,12 +93,14 @@ struct PauseCard: View {
                                         WebStyle.muted)
                                 }
                                 Spacer()
-                                Text("\(entry.score)").bold()
+                                Text(session.effectiveRules.isTag ? "\(entry.score) ITs" : "\(entry.score)")
+                                    .bold()
                             }.font(.system(size: 12)).foregroundStyle(
                                 WebStyle.paint(entry.colorIndex))
                         }
-                        Text("+1 per kill, -1 per death").font(.system(size: 11)).foregroundStyle(
-                            WebStyle.soft)
+                        Text(session.effectiveRules.isTag ? "Fewest ITs wins" : "+1 per kill, -1 per death")
+                            .font(.system(size: 11)).foregroundStyle(
+                                WebStyle.soft)
                     }
                 }
                 WebPanel { FieldManualContent(session: session) }
@@ -194,7 +196,7 @@ struct RulesEditor: View {
                 menu(
                     "FORMAT", value: $rules.teamMode, choices: [("ffa", "Free-for-all"), ("teams", "Teams")]
                 )
-                .disabled(!rules.infinity && ["ctf", "survival"].contains(rules.mode))
+                .disabled(!rules.infinity && ["ctf", "survival", "tag"].contains(rules.mode))
                 menu(
                     "MAZE SIZE", value: $rules.mapSize,
                     choices: [
@@ -224,14 +226,18 @@ struct RulesEditor: View {
                             horizontal: false, vertical: true)
                     }
                 } else {
-                    Stepper(
-                        "\(rules.mode == "survival" ? "Wave" : "Score") target: \(rules.scoreTarget)",
-                        value: $rules.scoreTarget, in: 1...(rules.mode == "koth" ? 300 : 20))
+                    if !rules.isTag {
+                        Stepper(
+                            "\(rules.mode == "survival" ? "Wave" : "Score") target: \(rules.scoreTarget)",
+                            value: $rules.scoreTarget, in: 1...(rules.mode == "koth" ? 300 : 20))
+                    }
                     Stepper(
                         "Time limit: \(rules.timeLimit)s", value: $rules.timeLimit, in: 30...600, step: 15)
-                    Stepper("Respawn: \(rules.respawnSeconds)s", value: $rules.respawnSeconds, in: 1...10)
+                    if !rules.isTag {
+                        Stepper("Respawn: \(rules.respawnSeconds)s", value: $rules.respawnSeconds, in: 1...10)
+                    }
                 }
-                Toggle("Friendly fire", isOn: $rules.friendlyFire)
+                if !rules.isTag { Toggle("Friendly fire", isOn: $rules.friendlyFire) }
                 if !rules.infinity {
                     menu(
                         "POWER-UP FREQUENCY", value: $rules.pickupRate,
@@ -1125,11 +1131,13 @@ struct SidebarPanel: View {
                                 Text(player.kind == "bot" ? "BOT" : "HUMAN PILOT").font(WebStyle.mono())
                                     .foregroundStyle(WebStyle.muted)
                                 Spacer()
-                                Text("\(player.score)").bold()
+                                Text(report.mode == "tag" ? "\(player.score) ITs" : "\(player.score)").bold()
                             }.foregroundStyle(WebStyle.mapped(player.color))
-                            Text(
-                                "\(player.eliminations) eliminations, \(player.deaths) deaths, \(player.selfDestructs) self-destructs"
-                            ).foregroundStyle(WebStyle.soft)
+                            if report.mode != "tag" {
+                                Text(
+                                    "\(player.eliminations) eliminations, \(player.deaths) deaths, \(player.selfDestructs) self-destructs"
+                                ).foregroundStyle(WebStyle.soft)
+                            }
                             if report.mode == "ctf" {
                                 Text("\(player.captures) captures, \(player.flagReturns) returns")
                                     .foregroundStyle(WebStyle.muted)
@@ -1156,7 +1164,8 @@ struct SidebarPanel: View {
                                 WebStyle.muted)
                         }
                         Spacer()
-                        Text("\(entry.score)").font(WebStyle.mono(22))
+                        Text(session.effectiveRules.isTag ? "\(entry.score) ITs" : "\(entry.score)").font(
+                            WebStyle.mono(22))
                     }.font(.system(size: 12)).foregroundStyle(WebStyle.paint(entry.colorIndex))
                 }
                 WebStyle.border.frame(height: 1)

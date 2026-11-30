@@ -21,6 +21,17 @@ public final class PracticeArena {
     private var powerDuration = 15.0
     private var starDuration = 8.0
     private var activeRules: RoomRules?
+    var tagOwner: Int? {
+        activeRules?.isTag == true && snapshot.objectives?.mode == "tag" ? snapshot.objectives?.owner : nil
+    }
+
+    func setTagOwner(_ id: Int) {
+        snapshot.objectives = ArenaObjectives(mode: "tag", owner: id)
+        for index in snapshot.tanks.indices {
+            snapshot.tanks[index].team = 0
+            snapshot.tanks[index].colorIndex = snapshot.tanks[index].id == id ? 1 : 0
+        }
+    }
     private let stationaryTankID: Int?
     private var roamingIDs = Set<Int>()
     private var parkedRoamers: [Int: ArenaTank] = [:]
@@ -137,7 +148,7 @@ public final class PracticeArena {
             team > 0
             ? activeRules?.teamColors.indices.contains(team - 1) == true
                 ? activeRules!.teamColors[team - 1] : colorIndex : colorIndex
-        snapshot.tanks[index].colorIndex = GamePalette.index(paint)
+        snapshot.tanks[index].colorIndex = tagOwner.map { id == $0 ? 1 : 0 } ?? GamePalette.index(paint)
         snapshot.tanks[index].team = team
         if snapshot.tanks[index].difficulty != difficulty {
             snapshot.tanks[index].difficulty = difficulty
@@ -153,6 +164,7 @@ public final class PracticeArena {
 
     public func configure(rules: RoomRules) {
         activeRules = rules
+        if !rules.isTag && snapshot.objectives?.mode == "tag" { snapshot.objectives = nil }
         snapshot.rules = rules
         friendlyFire = rules.friendlyFire
         if let world = maze.world {
@@ -663,6 +675,8 @@ public final class PracticeArena {
 
     private func advanceEquipment(_ index: Int, dt: Double) {
         var tank = snapshot.tanks[index]
+        tank.tagProtection = max(0, tank.tagProtection - dt)
+        if tank.tagProtection < 1e-9 { tank.tagProtection = 0 }
         tank.invulnerable = max(0, tank.invulnerable - dt)
         if tank.invulnerable < 1e-9 {
             tank.invulnerable = 0
@@ -825,7 +839,7 @@ public final class PracticeArena {
                 .min(by: { hypot($0.x - bot.x, $0.y - bot.y) < hypot($1.x - bot.x, $1.y - bot.y) })
         else { return GameInput() }
         let level = bot.difficulty.isEmpty ? botDifficulty : bot.difficulty
-        if level == "dumb" { return dumbBotInput(bot, pilot: pilot, dt: dt) }
+        if level == "dumb" && tagOwner == nil { return dumbBotInput(bot, pilot: pilot, dt: dt) }
         let tuning: (range: Double, roam: Double, aim: Double) =
             level == "easy"
             ? (0.7, 0.75, 1.65)
@@ -851,8 +865,13 @@ public final class PracticeArena {
                     ? (0.25 + unitRandom() * 0.25) / tuning.roam
                     : (BotDifficulty(rawValue: level) ?? .normal).think)
         }
-        let tx = seesPilot && !routingObjective ? dx : (botCourses[bot.id]?.x ?? goal?.x ?? bot.x) - bot.x
-        let ty = seesPilot && !routingObjective ? dy : (botCourses[bot.id]?.y ?? goal?.y ?? bot.y) - bot.y
+        let evading = tagOwner != nil && bot.id != tagOwner && seesPilot && distance < 252
+        let tx =
+            evading
+            ? -dx : seesPilot && !routingObjective ? dx : (botCourses[bot.id]?.x ?? goal?.x ?? bot.x) - bot.x
+        let ty =
+            evading
+            ? -dy : seesPilot && !routingObjective ? dy : (botCourses[bot.id]?.y ?? goal?.y ?? bot.y) - bot.y
         let aim = atan2(ty, tx)
         let shotAim = atan2(dy, dx)
         let tilt = maze.world == nil ? tuning.roam : 1
@@ -860,7 +879,9 @@ public final class PracticeArena {
             fire: !fireReleaseRequired.contains(bot.id) && seesPilot && pilot.invulnerable == 0
                 && abs(atan2(sin(shotAim - bot.angle), cos(shotAim - bot.angle))) < 0.16 * tuning.aim,
             stickX: cos(aim) * tilt, stickY: sin(aim) * tilt, touchAim: false,
-            aimOnly: hypot(tx, ty) < 5 || seesPilot && distance < 115)
+            aimOnly: !evading && (hypot(tx, ty) < 5 || seesPilot && distance < 115),
+            aimX: tagOwner != nil && seesPilot ? dx : 0,
+            aimY: tagOwner != nil && seesPilot ? dy : 0)
     }
 
     private func dumbBotInput(_ bot: ArenaTank, pilot: ArenaTank, dt: Double) -> GameInput {
@@ -1132,7 +1153,7 @@ public final class PracticeArena {
             guard snapshot.tanks[i].hp > 0, snapshot.tanks[i].id != owner,
                 contact
                     || (friendlyFire || ownerTeam == 0 || ownerTeam != snapshot.tanks[i].team)
-                        && snapshot.tanks[i].invulnerable <= 0
+                        && (tagOwner != nil || snapshot.tanks[i].invulnerable <= 0)
             else { continue }
             if let fraction = Self.circleHit(
                 x: x, y: y, dx: dx, dy: dy,
@@ -1177,7 +1198,7 @@ public final class PracticeArena {
                 let limit = wall?.fraction ?? 1
                 let hits = snapshot.tanks.indices.compactMap { index -> (Int, Double)? in
                     let tank = snapshot.tanks[index]
-                    guard tank.hp > 0, tank.id != bullet.owner, tank.invulnerable <= 0,
+                    guard tank.hp > 0, tank.id != bullet.owner, tagOwner != nil || tank.invulnerable <= 0,
                         friendlyFire || ownerTeam == 0 || ownerTeam != tank.team,
                         !projectile.cannonVictims.contains(.init(id: tank.id, spawn: tank.spawnSerial)),
                         let fraction = Self.circleHit(
@@ -1328,6 +1349,7 @@ public final class PracticeArena {
             guard snapshot.tanks[index].id != bullet.owner,
                 ownerTeam == 0 || ownerTeam != snapshot.tanks[index].team,
                 snapshot.tanks[index].hp > 0, snapshot.tanks[index].invulnerable == 0,
+                tagOwner == nil || opposes(owner: bullet.owner, target: snapshot.tanks[index]),
                 bullet.target == 0 || bullet.target == snapshot.tanks[index].id
             else { continue }
             let dx = snapshot.tanks[index].x - bullet.x
@@ -1373,7 +1395,8 @@ public final class PracticeArena {
             let limit = wall?.fraction ?? 1
             let hits = snapshot.tanks.indices.compactMap { targetIndex -> (Int, Double)? in
                 let target = snapshot.tanks[targetIndex]
-                guard target.hp > 0, target.invulnerable <= 0, canDamage(owner: tank.id, target: target),
+                guard target.hp > 0, tagOwner != nil || target.invulnerable <= 0,
+                    canDamage(owner: tank.id, target: target),
                     !hitIDs.contains(target.id),
                     let at = Self.circleHit(
                         x: x, y: y, dx: dx, dy: dy, tx: target.x, ty: target.y, radius: 20), at < limit
@@ -1418,7 +1441,7 @@ public final class PracticeArena {
         effect("blast", x: bullet.x, y: bullet.y, owner: bullet.owner, flight: flight)
         for index in snapshot.tanks.indices {
             let tank = snapshot.tanks[index]
-            guard tank.id != bullet.owner, tank.hp > 0, tank.invulnerable == 0,
+            guard tank.id != bullet.owner, tank.hp > 0, tagOwner != nil || tank.invulnerable == 0,
                 hypot(tank.x - bullet.x, tank.y - bullet.y) <= 237,
                 maze.rayHit(x: bullet.x, y: bullet.y, dx: tank.x - bullet.x, dy: tank.y - bullet.y, radius: 0)
                     == nil
@@ -1429,6 +1452,10 @@ public final class PracticeArena {
 
     private func hurt(_ index: Int, owner: Int, starman: Bool = false) {
         let tank = snapshot.tanks[index]
+        if let tagOwner {
+            tagHit(index, owner: owner, it: tagOwner, starman: starman)
+            return
+        }
         guard canDamage(owner: owner, target: tank), tank.hp > 0, starman || tank.invulnerable == 0 else {
             return
         }
@@ -1470,6 +1497,7 @@ public final class PracticeArena {
 
     private func opposes(owner: Int, target: ArenaTank) -> Bool {
         guard owner != target.id else { return false }
+        if let tagOwner { return (owner == tagOwner) != (target.id == tagOwner) }
         let team = team(of: owner)
         return team == 0 || team != target.team
     }
@@ -1482,7 +1510,39 @@ public final class PracticeArena {
     }
 
     private func canDamage(owner: Int, target: ArenaTank) -> Bool {
-        owner != target.id && (friendlyFire || opposes(owner: owner, target: target))
+        owner != target.id && (tagOwner != nil || friendlyFire || opposes(owner: owner, target: target))
+    }
+
+    private func tagHit(_ index: Int, owner: Int, it: Int, starman: Bool) {
+        let target = snapshot.tanks[index]
+        guard target.hp > 0, target.id != owner,
+            let shooter = snapshot.tanks.firstIndex(where: { $0.id == owner && $0.hp > 0 })
+        else { return }
+        if owner != it && target.id != it {
+            snapshot.tanks[index].tagProtection = 0
+            return
+        }
+        guard target.invulnerable <= 0, target.starmanTime <= 0,
+            owner != it || target.tagProtection <= 0
+        else { return }
+        if !starman && target.shield > 0 {
+            snapshot.tanks[index].shieldCharges = max(1, target.shieldCharges) - 1
+            if snapshot.tanks[index].shieldCharges == 0 {
+                snapshot.tanks[index].shield = 0
+                refillAmmo(index)
+            }
+            snapshot.tanks[index].invulnerable = 0.35
+            snapshot.tanks[index].spawnProtected = false
+            effect("shield", x: target.x, y: target.y, owner: owner)
+            return
+        }
+        if owner == it {
+            snapshot.tanks[index].score += 1
+            setTagOwner(target.id)
+        } else {
+            snapshot.tanks[shooter].tagProtection = 2
+        }
+        effect("impact", x: target.x, y: target.y, owner: owner)
     }
 
     private func starmanContacts() {
@@ -1500,7 +1560,10 @@ public final class PracticeArena {
                     !maze.segmentBlocked(
                         x: first.x, y: first.y, dx: second.x - first.x, dy: second.y - first.y)
                 else { continue }
-                if first.starmanTime > 0 && second.starmanTime > 0 {
+                if tagOwner != nil {
+                    hurt(secondIndex, owner: first.id, starman: true)
+                    if second.starmanTime > 0 { hurt(firstIndex, owner: second.id, starman: true) }
+                } else if first.starmanTime > 0 && second.starmanTime > 0 {
                     // Commit both ordinary kill/death ledgers before standings
                     // and score-target evaluation, with no transient winner.
                     hurt(secondIndex, owner: first.id, starman: true)
@@ -1552,7 +1615,9 @@ public final class PracticeArena {
         }
         snapshot.boostedBulletIds = boosted
         let roster = snapshot.tanks + Array(parkedRoamers.values)
-        let sorted = roster.sorted { $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score }
+        let sorted = roster.filter { tagOwner == nil || $0.hp > 0 }.sorted {
+            $0.score == $1.score ? $0.id < $1.id : tagOwner != nil ? $0.score < $1.score : $0.score > $1.score
+        }
         let ranks = Dictionary(
             uniqueKeysWithValues: sorted.enumerated().map { ($0.element.id, $0.offset + 1) })
         snapshot.leaderboard = sorted.prefix(hasConfiguredRules && maze.world == nil ? sorted.count : 10).map

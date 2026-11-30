@@ -45,6 +45,7 @@ function boot() {
       canDamage: (id, t) => t.id !== id,
       recordLocalDeath: noop,
       objectiveMode: () => false,
+      tagMode: () => false,
       reduceMotion: true,
       addRing: noop,
       boom: noop,

@@ -149,6 +149,7 @@ function boot() {
     },
   }
   Object.assign(s, { Net, rayWalls: () => null })
+  s.tagMode = () => false
   vm.createContext(s)
   vm.runInContext(declaration("barrelRetraction"), s)
   require("./identity_fixture.cjs")(s, source)

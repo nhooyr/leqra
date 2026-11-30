@@ -42,7 +42,7 @@ function boot() {
     querySelector: () => null,
     createElement: (tag) => new Element(tag),
   }
-  const context = vm.createContext({ window: {}, document, $ })
+  const context = vm.createContext({ window: {}, document, $, tagMode: () => false })
   vm.runInContext(readFileSync(assetPath("theme.js"), "utf8"), context)
   context.paintColor = context.window.leqraTheme.assetColor
   vm.runInContext(declaration("renderDeathNotice"), context)

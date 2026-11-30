@@ -45,6 +45,10 @@ public final class FixedArena {
     ) {
         self.rules = rules
         self.rules.infinity = false
+        if rules.mode == "tag" {
+            self.rules.teamMode = "ffa"
+            self.rules.timeLimit = min(600, max(30, rules.timeLimit))
+        }
         if rules.mode == "ctf" || rules.mode == "survival" { self.rules.teamMode = "teams" }
         self.name = name
         self.colorIndex = GamePalette.index(colorIndex)
@@ -110,7 +114,7 @@ public final class FixedArena {
         if phase == "roundOver" {
             phaseTime = max(0, phaseTime - dt)
             if phaseTime <= 1e-9 {
-                if winner >= 0 && (scores[winner] ?? 0) >= rules.scoreTarget {
+                if rules.isTag || winner >= 0 && (scores[winner] ?? 0) >= rules.scoreTarget {
                     phase = "matchOver"
                 } else {
                     round += 1
@@ -128,8 +132,31 @@ public final class FixedArena {
             }
             return
         }
-        clock = max(0, clock - dt)
-        combat.step(input: input, secondaryInput: secondaryInput, dt: dt)
+        let step = rules.isTag ? min(dt, clock) : dt
+        clock = max(0, clock - step)
+        if rules.isTag, !combat.snapshot.tanks.contains(where: { $0.hp > 0 && $0.id == combat.tagOwner }) {
+            let living = combat.snapshot.tanks.filter { $0.hp > 0 }
+            if !living.isEmpty { combat.setTagOwner(living[random(living.count)].id) }
+        }
+        combat.step(input: input, secondaryInput: secondaryInput, dt: step)
+        if rules.isTag {
+            objectives = combat.snapshot.objectives
+            for tank in combat.snapshot.tanks { scores[tank.id] = tank.score }
+            if clock <= 1e-9 {
+                clock = 0
+                let ranked = combat.snapshot.tanks.filter { $0.hp > 0 }.sorted {
+                    $0.score == $1.score ? $0.id < $1.id : $0.score < $1.score
+                }
+                winner =
+                    ranked.count == 1 || ranked.count > 1 && ranked[0].score < ranked[1].score
+                    ? ranked[0].id : -1
+                phase = "roundOver"
+                phaseTime = 2
+                combat.clearProjectiles()
+            }
+            combat.refreshStandings()
+            return
+        }
         // Combat kills do not award points in finite modes.
         restoreScores()
         if rules.mode == "survival" {
@@ -179,8 +206,8 @@ public final class FixedArena {
         let count = max(9, (value.tanks.map(\.id).max() ?? 0) + 1)
         value.scores = (0..<count).map { scores[$0] ?? 0 }
         for index in value.tanks.indices { value.tanks[index].score = scores[value.tanks[index].id] ?? 0 }
-        value.leaderboard = value.tanks.filter { !$0.survivalEnemy }.sorted {
-            $0.score == $1.score ? $0.id < $1.id : $0.score > $1.score
+        value.leaderboard = value.tanks.filter { !$0.survivalEnemy && (!rules.isTag || $0.hp > 0) }.sorted {
+            $0.score == $1.score ? $0.id < $1.id : rules.isTag ? $0.score < $1.score : $0.score > $1.score
         }.map {
             LeaderboardEntry(
                 id: $0.id, name: $0.name, score: $0.score, colorIndex: $0.colorIndex, bot: $0.bot,
@@ -262,7 +289,13 @@ public final class FixedArena {
             combat.snapshot.tanks[index].invulnerable = 0.75
         }
         objectives = nil
-        if rules.mode == "ctf" {
+        if rules.isTag {
+            let living = combat.snapshot.tanks.filter { $0.hp > 0 }
+            if !living.isEmpty {
+                combat.setTagOwner(living[random(living.count)].id)
+                objectives = combat.snapshot.objectives
+            }
+        } else if rules.mode == "ctf" {
             let flags = [
                 ArenaFlag(team: 1, homeX: 126, homeY: world.height - 126, x: 126, y: world.height - 126),
                 ArenaFlag(team: 2, homeX: world.width - 126, homeY: 126, x: world.width - 126, y: 126),

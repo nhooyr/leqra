@@ -1307,6 +1307,7 @@ test("v441 local and authoritative online shield impacts play the same balanced 
       POWER: { shield: { color: "#fff" } },
       COLORS: ["#fff"],
       canDamage: () => true,
+      tagMode: () => false,
       shieldCount: (t) => t.shieldCharges,
       burst: noop,
       addRing: noop,

@@ -281,21 +281,23 @@ public enum TankMovement {
         let tuning = BotDifficulty(rawValue: tank.difficulty) ?? .normal
         let stacks = effectiveSpeedStacks(tank)
         var throttle = 0.0
+        var bodyAngle = tank.movementAngle
         let magnitude = hypot(input.stickX, input.stickY)
         if magnitude > 0.1 {
             let desired = atan2(input.stickY, input.stickX)
-            let difference = atan2(sin(desired - tank.angle), cos(desired - tank.angle))
+            let difference = atan2(sin(desired - bodyAngle), cos(desired - bodyAngle))
             let limit = tuning.turn * (1 + 0.25 * Double(stacks)) * dt
-            tank.angle += min(max(difference, -limit), limit)
+            bodyAngle += min(max(difference, -limit), limit)
             if !input.aimOnly { throttle = min(1, magnitude) * max(0, cos(difference)) }
         }
-        tank.angle = atan2(sin(tank.angle), cos(tank.angle))
+        bodyAngle = atan2(sin(bodyAngle), cos(bodyAngle))
+        applyAim(tank: &tank, input: input, bodyAngle: bodyAngle)
         let speed = tuning.speed * (1 + 0.65 * Double(stacks))
         let x = tank.x
         let y = tank.y
         displace(
-            tank: &tank, dx: cos(tank.angle) * speed * throttle * dt,
-            dy: sin(tank.angle) * speed * throttle * dt, world: world)
+            tank: &tank, dx: cos(bodyAngle) * speed * throttle * dt,
+            dy: sin(bodyAngle) * speed * throttle * dt, world: world)
         tank.track += hypot(tank.x - x, tank.y - y)
     }
 

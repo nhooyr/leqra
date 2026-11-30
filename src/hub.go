@@ -1175,6 +1175,7 @@ func (h *Hub) stateWire(r *Room) stateWire {
 		v.VY = rounded(v.VY)
 		v.Cooldown = rounded(v.Cooldown)
 		v.Invulnerable = rounded(v.Invulnerable)
+		v.TagProtection = rounded(v.TagProtection)
 		v.Shield = rounded(v.Shield)
 		v.PowerTime = rounded(v.PowerTime)
 		v.Recoil = rounded(v.Recoil)

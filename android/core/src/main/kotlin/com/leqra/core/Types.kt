@@ -106,6 +106,7 @@ data class ArenaTank(
     var ghostTime: Double = 0.0,
     var starmanTime: Double = 0.0,
     var respawnTime: Double = 0.0,
+    var tagProtection: Double = 0.0,
     var grenadeLife: Double = 0.0,
     var power: String = "",
     var charges: Int = 0,

@@ -97,6 +97,7 @@ function boot({ cols = 12, rows = 8, wallList = [], lexical = false } = {}) {
     pickups: [],
     walls: wallList,
     localObjectives: null,
+    tagMode: () => false,
     currentRules: () => ({ friendlyFire: s.friendlyFire || false }),
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
     rnd: (a, b) => (a + b) / 2,

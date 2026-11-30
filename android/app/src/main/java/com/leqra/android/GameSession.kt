@@ -839,7 +839,7 @@ internal class GameSession(context: Context) {
             value.copy(
                 teamMode =
                     if (!value.infinity && value.mode in listOf("ctf", "survival")) "teams"
-                    else value.teamMode,
+                    else if (!value.infinity && value.mode == "tag") "ffa" else value.teamMode,
             )
         if (online) {
             command("rules", "rules" to rulesJson(updated))
@@ -2248,6 +2248,7 @@ internal class GameSession(context: Context) {
             linkedMapOf(
                 "infinity" to "Infinity",
                 "elimination" to "Elimination",
+                "tag" to "Tag",
                 "ctf" to "Capture the flag",
                 "koth" to "King of the hill",
                 "survival" to "Survival",

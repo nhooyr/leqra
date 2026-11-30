@@ -212,6 +212,34 @@ The home-screen mode selector, battle format, map size and Portrait maze use the
 
 `rules.portraitMaze` is a boolean shared by room rules, published lobbies and presets. It defaults to `false` when omitted. Enabling it swaps the selected maze's columns and rows in rounds and Survival waves. Compact remains 7 × 7. Area-based limits and fixed matchmaking layouts are unchanged.
 
+## Tag rules and state
+
+`GET /api/config` includes `"tag"` in `objectiveModes`. Select it with the normal
+host-owned `rules`, `publish`, or `preset` message: `rules.mode:"tag"`,
+`rules.infinity:false`, and `rules.teamMode:"ffa"`. `timeLimit` is 30–600 seconds
+and defaults to 75. `scoreTarget` and `respawnSeconds` remain validated fields
+but do not determine the Tag result.
+
+The state contains `objectives:{"mode":"tag","owner":IT_ID,"flags":[]}`.
+Exactly one living tank is IT; the initial random assignment does not increment
+a count. `scores[id]` counts how many times that tank has been tagged. Tank colors
+are role colors (red for IT, blue otherwise); saved player colors are unchanged.
+The optional tank field `tagProtection` is the remaining earned protection in
+seconds, with omitted values meaning zero.
+
+All hits use roles at impact. IT hitting a blue tank immediately transfers IT
+and increments the recipient's count. A blue tank hitting IT earns two seconds
+of protection from IT's attacks. Blue-on-blue hits clear the target's earned
+protection, including while it is active. Self-hits do nothing. Ordinary spawn
+protection, Shield absorption, and Starman immunity continue to apply to
+opposite-role hits. Starman contact bypasses Shields as in other modes. Tag hits
+never kill a tank. A successful transfer emits a `tag` event.
+
+At the time limit, the unique lowest count wins; a tied minimum produces
+`winner:-1`. The result uses `roundOver` followed by `matchOver`, with no bonus
+score, further round, or sudden death. If IT leaves, a random remaining living
+tank becomes IT without a count; new active participants join blue.
+
 ## Survival rules and membership
 
 `GET /api/config` includes `"survival"` in `objectiveModes`. Existing `rules`, `publish` and `preset` messages accept `rules.mode:"survival"`; no new input or damage command is added.

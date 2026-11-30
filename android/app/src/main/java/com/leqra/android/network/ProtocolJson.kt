@@ -56,6 +56,7 @@ object ProtocolJson {
             ghostTime = json.number("ghostTime", 0.0),
             starmanTime = json.number("starmanTime", 0.0),
             respawnTime = json.number("respawnTime", 0.0),
+            tagProtection = json.number("tagProtection", 0.0),
             grenadeLife = json.number("grenadeLife", 0.0),
             power = json.optString("power", ""),
             charges = json.optInt("charges", 0),
@@ -313,7 +314,9 @@ object ProtocolJson {
             infinityRandomDifficulty = json.optBoolean("infinityRandomDifficulty", false),
             infinityBotSpawnRate = json.number("infinityBotSpawnRate", 2.0),
             infinityBotSpawnRates = roamingSpawnRates(json),
-            teamMode = json.optString("teamMode", "ffa"),
+            teamMode =
+                if (!json.optBoolean("infinity", false) && json.optString("mode") == "tag") "ffa"
+                else json.optString("teamMode", "ffa"),
             mapSize = json.optString("mapSize", "large"),
             portraitMaze = json.optBoolean("portraitMaze", false),
             scoreTarget = json.optInt("scoreTarget", 5),

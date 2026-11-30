@@ -7,6 +7,45 @@ final class GameUITests: XCTestCase {
     private let publicSessionTestNamespace = "ui-" + UUID().uuidString
 
     @MainActor
+    func testTagModeShowsItsAndCurrentItInBothLayouts() {
+        let app = launch(callsign: "LONG TAG PILOT")
+        defer { app.terminate() }
+        selectPublic(false, in: app)
+        selectMode("tag", in: app)
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'FEWEST ITs'")).firstMatch.exists)
+        openPlayers(in: app)
+        let add = app.buttons["Add bot"]
+        for _ in 0..<7 {
+            reveal(add, in: app)
+            if !add.isEnabled { break }
+            add.tap()
+        }
+        play(in: app)
+        for landscape in [false, true] {
+            XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
+            waitForOrientation(app, landscape: landscape)
+            XCTAssertTrue(app.staticTexts["ITs:"].exists)
+            let it = app.staticTexts["tagOwner"]
+            XCTAssertTrue(it.exists)
+            let scores = app.descendants(matching: .any)["gameScore"].firstMatch
+            XCTAssertEqual(scores.label.components(separatedBy: " ITs").count - 1, 8)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                revealTabletHeaderItem(it, in: app.scrollViews["tabletStatusScroll"])
+            } else {
+                let status = app.descendants(matching: .any)["arenaStatusBar"].firstMatch
+                XCTAssertTrue(status.frame.contains(it.frame))
+                XCTAssertTrue(status.frame.contains(app.scrollViews["tagCountsScroll"].frame))
+                XCTAssertTrue(status.frame.contains(app.staticTexts["tagClock"].frame))
+            }
+            XCTAssertTrue(app.buttons["toggleStandings"].isHittable)
+            capture(app, name: "Tag HUD " + (landscape ? "landscape" : "portrait"))
+        }
+        pause(in: app)
+        XCTAssertTrue(app.staticTexts["Fewest ITs wins"].exists)
+    }
+
+    @MainActor
     func testOnlineMuzzleGhostWallsAndTouchTurning() async throws {
         try requireOnlineTestServer()
         guard ProcessInfo.processInfo.environment["LEQRA_MUZZLE_DEVICE_UI"] == "1" else {

@@ -15,7 +15,7 @@ fun RoomRules.selectingMode(mode: String, remembered: RoomRules? = null): RoomRu
                 )
         return profile.copy(infinity = true, mapSize = mapSize, portraitMaze = portraitMaze)
     }
-    if (this.mode == mode && !infinity) return copy()
+    if (this.mode == mode && !infinity) return if (mode == "tag") copy(teamMode = "ffa") else copy()
     val defaults = RoomRules.modeDefaults(mode)
     var base =
         if (infinity) defaults
@@ -28,6 +28,7 @@ fun RoomRules.selectingMode(mode: String, remembered: RoomRules? = null): RoomRu
         portraitMaze = portraitMaze,
         teamMode =
             if (mode in listOf("ctf", "survival")) "teams"
+            else if (mode == "tag") "ffa"
             else if (infinity) remembered?.teamMode ?: defaults.teamMode else teamMode,
     )
 }
@@ -49,7 +50,9 @@ fun RoomRules.restoringModeDefaults(): RoomRules {
     return defaults.copy(
         mapSize = mapSize,
         portraitMaze = portraitMaze,
-        teamMode = if (mode in listOf("ctf", "survival")) "teams" else teamMode,
+        teamMode =
+            if (mode in listOf("ctf", "survival")) "teams"
+            else if (mode == "tag") "ffa" else teamMode,
     )
 }
 

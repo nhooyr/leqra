@@ -22,12 +22,13 @@ enum WebStyle {
 }
 
 enum BattleMode: String, CaseIterable, Identifiable {
-    case infinity, elimination, ctf, koth, survival
+    case infinity, elimination, tag, ctf, koth, survival
     var id: String { rawValue }
     var title: String {
         switch self {
         case .infinity: return "Infinity"
         case .elimination: return "Elimination"
+        case .tag: return "Tag"
         case .ctf: return "Capture the flag"
         case .koth: return "King of the hill"
         case .survival: return "Survival"
@@ -44,6 +45,7 @@ enum BattleMode: String, CaseIterable, Identifiable {
         switch self {
         case .infinity: return "infinity"
         case .elimination: return "scope"
+        case .tag: return "hand.point.up.left"
         case .ctf: return "flag"
         case .koth: return "crown"
         case .survival: return "shield.lefthalf.filled"
@@ -53,6 +55,9 @@ enum BattleMode: String, CaseIterable, Identifiable {
         switch self {
         case .infinity: return "An endless tank arena. +1 per kill, -1 per death."
         case .elimination: return "Last side standing wins a round. A fresh maze every round."
+        case .tag:
+            return
+                "Red is IT. Tag blue to pass it on. Blue hits red for 2s protection; blue hits remove another blue tank's protection. Fewest ITs when time runs out wins."
         case .ctf: return "Carry the enemy flag home while the home flag is safe."
         case .koth: return "Hold the hill for points. Contested hills score nothing."
         case .survival: return "One squad against waves of enemy tanks. Survive together."

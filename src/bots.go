@@ -761,6 +761,13 @@ func (g *Game) botControl(t *Tank, dt float64) {
 			} else if r > cellSize*2.7 {
 				drive = .4
 			}
+			if g.tagMode() {
+				if t.ID == g.Objectives.Owner {
+					drive = .8
+				} else if r < cellSize*3 {
+					drive = -.8
+				}
+			}
 		} else if t.GhostTime > 0 {
 			angle = math.Atan2(destination.Y-t.Y, destination.X-t.X)
 			if dist(t.X, t.Y, destination.X, destination.Y) > 12 {

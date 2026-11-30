@@ -105,6 +105,9 @@ func (r *Room) clearCombatSeat(id int) {
 		g.emit("hit", t, -1, t.Name+" left the arena.")
 	}
 	g.Tanks[id] = nil
+	if g.tagMode() {
+		g.ensureTagHolder()
+	}
 	live := g.Bullets[:0]
 	for _, b := range g.Bullets {
 		if b.Owner != id {
@@ -143,6 +146,10 @@ func (r *Room) initializeSeat(p *Player, inheritScore int) {
 		}
 		g.Tanks[id] = t
 		g.bindTankStats(t, p)
+		if g.tagMode() && (g.Phase == "countdown" || g.Phase == "playing") && participantAvailable(r.Players, id) {
+			g.respawnTank(t)
+			g.ensureTagHolder()
+		}
 	}
 }
 

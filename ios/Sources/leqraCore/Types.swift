@@ -180,6 +180,7 @@ public struct ArenaTank: Codable, Equatable, Sendable {
     public var cooldown: Double = 0
     public var cooldownTotal: Double = 0
     public var invulnerable: Double = 0
+    public var tagProtection: Double = 0
     public var powerTime: Double = 0
     public var shield: Double = 0
     public var speedTime: Double = 0
@@ -222,6 +223,7 @@ public struct ArenaTank: Codable, Equatable, Sendable {
         cooldown: Double = 0,
         cooldownTotal: Double = 0,
         invulnerable: Double = 0,
+        tagProtection: Double = 0,
         powerTime: Double = 0,
         shield: Double = 0,
         speedTime: Double = 0,
@@ -272,6 +274,7 @@ public struct ArenaTank: Codable, Equatable, Sendable {
         self.cooldown = cooldown
         self.cooldownTotal = cooldownTotal
         self.invulnerable = invulnerable
+        self.tagProtection = tagProtection
         self.powerTime = powerTime
         self.shield = shield
         self.speedTime = speedTime
@@ -301,7 +304,8 @@ public struct ArenaTank: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, name, x, y, vx, vy, angle, bodyAngle, independentAim, hp, colorIndex, score, rank, team, bot,
             protected, spawnProtected,
-            ack, ackSteps, spawnSerial, track, recoil, cooldown, cooldownTotal, invulnerable, powerTime,
+            ack, ackSteps, spawnSerial, track, recoil, cooldown, cooldownTotal, invulnerable, tagProtection,
+            powerTime,
             shield, speedTime, ghostTime, starmanTime, respawnTime, grenadeLife, power, charges,
             machineRounds, shieldCharges, speedStacks, ammoUsed, ammoEpoch, grenadeEpoch, grenades, locked,
             killedBy, killedByColor, survivalEnemy, survivalBoss, difficulty
@@ -333,6 +337,7 @@ public struct ArenaTank: Codable, Equatable, Sendable {
         cooldown = try c.decodeIfPresent(Double.self, forKey: .cooldown) ?? 0
         cooldownTotal = try c.decodeIfPresent(Double.self, forKey: .cooldownTotal) ?? 0
         invulnerable = try c.decodeIfPresent(Double.self, forKey: .invulnerable) ?? 0
+        tagProtection = try c.decodeIfPresent(Double.self, forKey: .tagProtection) ?? 0
         powerTime = try c.decodeIfPresent(Double.self, forKey: .powerTime) ?? 0
         shield = try c.decodeIfPresent(Double.self, forKey: .shield) ?? 0
         speedTime = try c.decodeIfPresent(Double.self, forKey: .speedTime) ?? 0

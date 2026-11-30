@@ -305,7 +305,11 @@ struct ContentView: View {
                         ? "ROUND DRAW" : (session.winnerIdentity?.label ?? "TANK") + " WINS"
                 )
                 .font(.system(size: 28, weight: .black)).foregroundStyle(winnerColor)
-                Text("NEW MAZE IN \(Int(ceil(session.snapshot.phaseTime)))").font(WebStyle.mono())
+                Text(
+                    session.effectiveRules.isTag
+                        ? "RESULTS IN \(Int(ceil(session.snapshot.phaseTime)))"
+                        : "NEW MAZE IN \(Int(ceil(session.snapshot.phaseTime)))"
+                ).font(WebStyle.mono())
                     .foregroundStyle(WebStyle.soft)
             }.padding(18).background(WebStyle.surface, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(
@@ -335,7 +339,8 @@ struct ContentView: View {
                                     + (seat.map { " (P\($0))" } ?? "")
                             ).fontWeight(seat != nil ? .bold : .regular)
                             Spacer()
-                            Text("\(entry.score)").font(WebStyle.mono(20))
+                            Text(session.effectiveRules.isTag ? "\(entry.score) ITs" : "\(entry.score)").font(
+                                WebStyle.mono(20))
                         }.font(.system(size: 12)).foregroundStyle(WebStyle.paint(entry.colorIndex))
                     }
                     if session.isInfinity {

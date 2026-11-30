@@ -4250,6 +4250,16 @@ body.touch-ui .manual-touch {
   border-color: var(--warning);
   color: var(--warning);
 }
+.objective-bar.tag-mode {
+  height: auto;
+  overflow: visible;
+}
+.objective-bar.tag-mode span {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
 .objective-bar.sudden-death strong {
   color: var(--warning);
 }
@@ -5979,7 +5989,7 @@ body #roomScreen.unified-room .room-mode-picker > .field-label {
 }
 .room-mode-choices {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   padding: 3px;
   border: 1px solid var(--border-strong);
   border-radius: 9px;

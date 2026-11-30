@@ -8,6 +8,21 @@ import org.junit.Test
 
 class RuleEditorLimitsTest {
     @Test
+    fun tagEditorKeepsFreeForAllAndThirtyToSixHundredSecondLimits() {
+        val source = RoomRules.localDefaults("tag").copy(teamMode = "teams")
+        assertEquals(75, source.timeLimit)
+        assertEquals("ffa", RuleEditorLimits.draft(source).teamMode)
+        assertEquals(30, RuleEditorLimits.draft(source.copy(timeLimit = 0)).timeLimit)
+        assertEquals(600, RuleEditorLimits.draft(source.copy(timeLimit = 999)).timeLimit)
+        for (seconds in 30..600 step 15) {
+            assertEquals(
+                seconds,
+                RuleEditorLimits.draft(source.copy(timeLimit = seconds)).timeLimit,
+            )
+        }
+    }
+
+    @Test
     fun rateDraftsKeepEveryExplicitFractionAndExactLegacyMixture() {
         val source =
             RoomRules(

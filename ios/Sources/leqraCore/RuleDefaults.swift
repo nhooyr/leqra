@@ -1,6 +1,7 @@
 import Foundation
 
 extension RoomRules {
+    public var isTag: Bool { !infinity && mode == "tag" }
     /// The shared room/transport defaults remain the Go server's Large map.
     /// Only a fresh touch-device local room starts on the Compact maze.
     public static func localDefaults(mode: String = "elimination") -> RoomRules {
@@ -36,7 +37,14 @@ extension RoomRules {
             profile.portraitMaze = portraitMaze
             return profile
         }
-        if self.mode == mode && !infinity { return self }
+        if self.mode == mode && !infinity {
+            var current = self
+            if current.isTag {
+                current.teamMode = "ffa"
+                current.timeLimit = min(600, max(30, current.timeLimit))
+            }
+            return current
+        }
         let defaults = Self.modeDefaults(mode)
         var base = infinity ? defaults : self
         if !infinity {
@@ -49,8 +57,10 @@ extension RoomRules {
         base.mapSize = mapSize
         base.portraitMaze = portraitMaze
         base.teamMode =
-            ["ctf", "survival"].contains(mode)
-            ? "teams" : infinity ? remembered?.teamMode ?? defaults.teamMode : teamMode
+            mode == "tag"
+            ? "ffa"
+            : ["ctf", "survival"].contains(mode)
+                ? "teams" : infinity ? remembered?.teamMode ?? defaults.teamMode : teamMode
         return base
     }
 
@@ -72,7 +82,7 @@ extension RoomRules {
         var rules = defaults
         rules.mapSize = mapSize
         rules.portraitMaze = portraitMaze
-        rules.teamMode = ["ctf", "survival"].contains(mode) ? "teams" : teamMode
+        rules.teamMode = mode == "tag" ? "ffa" : ["ctf", "survival"].contains(mode) ? "teams" : teamMode
         return rules
     }
 }

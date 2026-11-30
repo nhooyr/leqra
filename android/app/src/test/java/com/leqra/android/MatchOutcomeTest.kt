@@ -14,6 +14,28 @@ import org.junit.Test
 
 class MatchOutcomeTest {
     @Test
+    fun tagResultsUseFewestItsAndDrawWithoutCallingItDefeat() {
+        val rules = RoomRules.localDefaults("tag")
+        val match =
+            ArenaSnapshot(
+                winner = 2,
+                tanks =
+                    listOf(
+                        ArenaTank(id = 1, name = "Pilot", score = 3),
+                        ArenaTank(id = 2, name = "Wing", colorIndex = 0, score = 1),
+                    ),
+            )
+        assertEquals(
+            MatchOutcome("Wing (P2) WINS", "1 ITs, fewest wins", GamePalette.colors[0]),
+            matchOutcome(match, rules, 1, 2, null, false),
+        )
+        assertEquals(
+            MatchOutcome("MATCH DRAW", "Fewest ITs wins"),
+            matchOutcome(match.copy(winner = -1), rules, 1, 2, null, false),
+        )
+    }
+
+    @Test
     fun resultsDistinguishDrawDefeatAndSurvivalOutcome() {
         val rules = RoomRules()
         val tanks =

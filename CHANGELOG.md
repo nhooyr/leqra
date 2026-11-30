@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Add Tag on web, iOS, iPadOS, macOS, and Android: one red tank passes IT by hitting blue tanks, and the fewest tags wins a customizable 75-second game. Hitting IT grants two seconds of protection; another blue tank can shoot that protection away.
 - Add a macOS app built from the shared iOS codebase, with resizable windows, desktop keyboard and mouse controls, and Mac App Store archive support.
 - Let Escape close the ready-room leaderboard on macOS and clarify the separate P1/P2 keyboard layouts.
 - Fix Keychain access in local macOS builds so saving an account key no longer blocks play.

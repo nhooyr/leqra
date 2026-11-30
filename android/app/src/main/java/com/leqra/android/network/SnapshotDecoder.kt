@@ -113,17 +113,23 @@ class SnapshotDecoder {
         }
         val leaderboard =
             if (fixed)
-                tanks.sortedWith(compareByDescending<ArenaTank> { it.score }.thenBy { it.id }).map {
-                    LeaderboardEntry(
-                        it.id,
-                        it.name,
-                        it.score,
-                        it.colorIndex,
-                        it.bot,
-                        it.team,
-                        it.difficulty,
+                tanks
+                    .sortedWith(
+                        if (rules?.let { !it.infinity && it.mode == "tag" } == true)
+                            compareBy<ArenaTank> { it.score }.thenBy { it.id }
+                        else compareByDescending<ArenaTank> { it.score }.thenBy { it.id },
                     )
-                }
+                    .map {
+                        LeaderboardEntry(
+                            it.id,
+                            it.name,
+                            it.score,
+                            it.colorIndex,
+                            it.bot,
+                            it.team,
+                            it.difficulty,
+                        )
+                    }
             else json.getJSONArray("leaderboard").objects(ProtocolJson::leaderboardEntry)
         val effects =
             (json.optJSONArray(if (fixed) "events" else "effects") ?: JSONArray()).objects { raw ->

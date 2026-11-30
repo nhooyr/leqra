@@ -1349,6 +1349,11 @@ final class GameSession: ObservableObject {
     }
 
     @discardableResult func updateRules(_ rules: RoomRules) -> Bool {
+        var rules = rules
+        if rules.isTag {
+            rules.teamMode = "ffa"
+            rules.timeLimit = min(600, max(30, rules.timeLimit))
+        }
         if room != nil {
             roomSetupError = ""
             roomClient.send(.rules(rules))
@@ -2763,7 +2768,7 @@ final class GameSession: ObservableObject {
                 if let server = baseURL, let credential = accountSession(for: server) {
                     _ = publicSessions.saveCallsign(own.name, credential: credential)
                 }
-                if !publicIdentityActive,
+                if !publicIdentityActive, !value.rules.isTag,
                     let index = GamePalette.colors.firstIndex(of: own.color.lowercased())
                 {
                     colorIndex = index
@@ -2772,7 +2777,7 @@ final class GameSession: ObservableObject {
             if let local = value.players.first(where: { $0.kind == "local" && $0.owner == welcome?.id }) {
                 localCallsign = local.name
                 committedCallsigns[1] = local.name
-                if !publicIdentityActive {
+                if !publicIdentityActive, !value.rules.isTag {
                     localP2ColorIndex = GamePalette.colors.firstIndex(of: local.color.lowercased()) ?? 1
                 }
                 localP2Team = local.team
@@ -3261,7 +3266,9 @@ final class GameSession: ObservableObject {
         let readout = currentReadout
         scene.configureReadiness(label: readout.fireLabel, progress: readout.progress, locked: readout.locked)
         score = tank.score
-        if frameProfiler == nil, !publicIdentityActive, colorIndex != GamePalette.index(tank.colorIndex) {
+        if frameProfiler == nil, !publicIdentityActive, !effectiveRules.isTag,
+            colorIndex != GamePalette.index(tank.colorIndex)
+        {
             colorIndex = GamePalette.index(tank.colorIndex)
         }
         let weapons = [
@@ -3308,6 +3315,9 @@ final class GameSession: ObservableObject {
                     ? "Next wave in \(Int(ceil(survival.breakTime)))s"
                     : "Wave \(survival.wave), \(survival.enemiesRemaining) enemies"
             }
+        }
+        if effectiveRules.isTag, snapshot.phase == "playing", tank.tagProtection > 0 {
+            gameplayStatus = "Tag protection \(Int(ceil(tank.tagProtection)))s"
         }
     }
 

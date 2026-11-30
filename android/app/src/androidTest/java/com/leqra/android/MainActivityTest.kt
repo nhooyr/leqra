@@ -1529,6 +1529,233 @@ class MainActivityTest {
     }
 
     @Test
+    fun tagModeShowsRolesProtectionAndFewestItsWithoutChangingPilotColors() {
+        val activity = launch()
+        fun invoke(name: String) =
+            MainActivity::class
+                .java
+                .getDeclaredMethod(name)
+                .apply { isAccessible = true }
+                .invoke(activity)
+        try {
+            val session = main { state(activity) }
+            main {
+                session.colorIndex = 5
+                session.localColorIndex = 6
+                session.publicSelected = false
+                session.localSelected = true
+                session.botCount = 6
+                session.selectMode("tag")
+                invoke("showRules")
+                val panel =
+                    MainActivity::class.java.getDeclaredField("dialog").run {
+                        isAccessible = true
+                        get(activity) as AlertDialog
+                    }
+                val views = descendants(panel.window!!.decorView)
+                val labels = views.filterIsInstance<TextView>().map { it.text.toString() }
+                assertTrue(labels.contains("Time limit"))
+                assertFalse(labels.contains("Score target"))
+                assertFalse(labels.contains("Respawn"))
+                assertFalse(views.single { it.contentDescription == "FORMAT" }.isEnabled)
+                invoke("dismissDialog")
+                session.play()
+            }
+            awaitPlaying(activity)
+            await("The Tag countdown finishes") { session.authoritativeSnapshot.phase == "playing" }
+            main {
+                val snapshot = session.authoritativeSnapshot
+                assertEquals("tag", snapshot.objectives?.mode)
+                assertEquals("ffa", session.rules.teamMode)
+                assertEquals(1, snapshot.tanks.count { it.colorIndex == 1 })
+                assertEquals(7, snapshot.tanks.count { it.colorIndex == 0 })
+                assertTrue(snapshot.tanks.all { it.score == 0 })
+                val game =
+                    GameSession::class.java.getDeclaredField("fixed").run {
+                        isAccessible = true
+                        get(session) as com.leqra.core.FixedArena
+                    }
+                game.combat.tagOwner = session.localID
+                game.objectives!!.owner = session.localID
+                game.combat.snapshot.tanks.forEach {
+                    it.bot = false
+                    if (it.id != game.combat.tagOwner) it.tagProtection = 1.8
+                }
+            }
+            await("Tag protection is visible in the pilot loadout") {
+                descendants(activity.window.decorView).any {
+                    it.contentDescription?.contains("TAG PROTECTION") == true
+                }
+            }
+            main {
+                val visible = descendants(activity.window.decorView).filterIsInstance<TextView>()
+                assertTrue(visible.any { it.text.contains("TAG, IT:") })
+                assertTrue(visible.any { it.text.contains("ITs:") })
+                val status =
+                    MainActivity::class.java.getDeclaredField("statusLine").run {
+                        isAccessible = true
+                        get(activity) as NativeStatusView
+                    }
+                status.leaderboardButton.performClick()
+                assertTrue(
+                    descendants(activity.window.decorView).filterIsInstance<TextView>().any {
+                        it.text.toString() == "Fewest ITs wins"
+                    },
+                )
+                assertEquals(5, session.colorIndex)
+                assertEquals(6, session.localColorIndex)
+                val prefs = activity.getSharedPreferences("leqra-settings", 0)
+                assertEquals(5, prefs.getInt("color", -1))
+                assertEquals(6, prefs.getInt("localColor", -1))
+                status.leaderboardButton.performClick()
+            }
+            SystemClock.sleep(800)
+            fun verifyHeader() = main {
+                val status =
+                    MainActivity::class.java.getDeclaredField("statusLine").run {
+                        isAccessible = true
+                        get(activity) as NativeStatusView
+                    }
+                val title =
+                    descendants(status).filterIsInstance<TextView>().single {
+                        it.text.contains("TAG, IT:")
+                    }
+                assertTrue(
+                    "The full current-IT label has room in the header",
+                    title.width >= 70 * activity.resources.displayMetrics.density,
+                )
+                assertFalse(
+                    descendants(status).filterIsInstance<TextView>().any {
+                        it.visibility == View.VISIBLE && it.text.contains("ROUND")
+                    },
+                )
+                assertTrue(status.leaderboardButton.isShown)
+            }
+            verifyHeader()
+            screenshot("tag-roles-protection")
+            main { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            await("Tag rotates to landscape") {
+                activity.resources.configuration.orientation ==
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            }
+            SystemClock.sleep(400)
+            verifyHeader()
+            screenshot("tag-landscape")
+        } finally {
+            main { activity.finish() }
+        }
+    }
+
+    @Test
+    fun onlineTagTouchFireTransfersRoleAndShowsProtection() {
+        org.junit.Assume.assumeNotNull(testServer)
+        val activity = launch()
+        try {
+            val session = main { state(activity) }
+            main {
+                session.colorIndex = 5
+                session.localColorIndex = 6
+                session.publicSelected = false
+                session.localSelected = true
+                session.botCount = 1
+                session.selectMode("tag")
+                session.share()
+            }
+            await("The real Tag room is connected") {
+                session.network.connected && session.roomCode != null && session.room != null
+            }
+            main { session.play() }
+            awaitPlaying(activity)
+            val code = main { session.roomCode }
+            val owner = main { session.localID }
+            val target = main { session.localID2!! }
+            fun fixture(action: String) {
+                val connection =
+                    java.net.URL("$server/_fixture/tag").openConnection()
+                        as java.net.HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                try {
+                    val body =
+                        org.json
+                            .JSONObject()
+                            .put("code", code)
+                            .put("action", action)
+                            .put("owner", owner)
+                            .put("player", owner)
+                    connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                    assertEquals("Tag fixture $action", 200, connection.responseCode)
+                    connection.inputStream.close()
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            fixture("setup")
+            fixture("laser")
+            await("The native client receives the arranged Tag roles and laser") {
+                session.authoritativeSnapshot.objectives?.owner == owner &&
+                    session.authoritativeSnapshot.tanks.any {
+                        it.id == owner && it.power == "laser"
+                    }
+            }
+            val arena = main {
+                MainActivity::class.java.getDeclaredField("arena").run {
+                    isAccessible = true
+                    get(activity) as NativeArenaView
+                }
+            }
+            fun touch(action: Int) = main {
+                val density = arena.resources.displayMetrics.density
+                fun point(name: String) =
+                    NativeArenaView::class.java.getDeclaredField(name).run {
+                        isAccessible = true
+                        getFloat(arena) * density
+                    }
+                val now = SystemClock.uptimeMillis()
+                val event = MotionEvent.obtain(now, now, action, point("fireX"), point("fireY"), 0)
+                try {
+                    arena.dispatchTouchEvent(event)
+                } finally {
+                    event.recycle()
+                }
+            }
+            touch(MotionEvent.ACTION_DOWN)
+            try {
+                await("Actual touch fire transfers IT through the live server") {
+                    session.authoritativeSnapshot.objectives?.owner == target &&
+                        session.authoritativeSnapshot.tanks.any { it.id == target && it.score == 1 }
+                }
+                await("Blue fire against the new IT grants protection") {
+                    session.authoritativeSnapshot.tanks.any {
+                        it.id == owner && it.tagProtection > 0
+                    }
+                }
+            } finally {
+                touch(MotionEvent.ACTION_UP)
+            }
+            main {
+                assertTrue(session.network.connected)
+                assertTrue(session.authoritativeSnapshot.tanks.all { it.hp > 0 })
+                assertEquals(5, session.colorIndex)
+                assertEquals(6, session.localColorIndex)
+            }
+            screenshot("tag-online-touch")
+            fixture("end")
+            await("The timed online Tag match finishes") {
+                session.authoritativeSnapshot.phase == "matchOver"
+            }
+        } finally {
+            main {
+                state(activity).leave()
+                activity.finish()
+            }
+        }
+    }
+
+    @Test
     fun allFiveModesRenderMoveFirePauseAndRotate() {
         val activity = launch()
         try {

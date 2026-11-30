@@ -366,6 +366,10 @@ struct ReadyRoomView: View {
             return rules.infinityTarget == 0
                 ? "ENDLESS, UP TO 8 TANKS" : "FIRST TO \(rules.infinityTarget), UP TO 8 TANKS"
         }
+        if rules.isTag {
+            return
+                "FEWEST ITs AFTER \(rules.timeLimit)s WINS, UP TO 8 TANKS\nRed is IT. Hit red for 2s protection. Blue hits remove another blue tank's protection."
+        }
         return
             "FIRST TO \(rules.scoreTarget) \(rules.mode == "survival" ? "WAVES" : "WINS"), UP TO \(rules.mode == "survival" ? 4 : 8) TANKS\nTeammates share wins. Friendly fire is \(rules.friendlyFire ? "on" : "off")."
     }

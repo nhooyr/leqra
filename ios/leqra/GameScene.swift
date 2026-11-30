@@ -776,7 +776,8 @@ final class GameScene: SKScene {
         metrics.mapSeconds = elapsed()
         synchronizeTanks(
             snapshot.tanks, localID: localID, secondaryLocalID: secondaryLocalID,
-            primaryLocalID: primaryLocalID, visible: visible)
+            primaryLocalID: primaryLocalID, visible: visible,
+            tagOwner: snapshot.objectives?.mode == "tag" ? snapshot.objectives?.owner : nil)
         metrics.tankSeconds = elapsed()
         updateGuide(
             tank: snapshot.tanks.first { $0.id == localID }, geometry: maze ?? fixedGeometry,
@@ -1004,7 +1005,8 @@ final class GameScene: SKScene {
     }
 
     private func synchronizeTanks(
-        _ items: [ArenaTank], localID: Int, secondaryLocalID: Int?, primaryLocalID: Int?, visible: CGRect
+        _ items: [ArenaTank], localID: Int, secondaryLocalID: Int?, primaryLocalID: Int?, visible: CGRect,
+        tagOwner: Int?
     ) {
         let liveIDs = Set(items.map(\.id))
         for id in Array(tanks.keys) where !liveIDs.contains(id) {
@@ -1027,7 +1029,12 @@ final class GameScene: SKScene {
             let retraction = MuzzlePresentation.retraction(tank: tank, maze: renderGeometry, recoil: recoil)
             node.update(
                 tank, localSeat: localSeat, zoom: zoom, infinity: layoutMode == .infinity,
-                retraction: retraction, showWreck: frozenShowcase != nil)
+                retraction: retraction, showWreck: frozenShowcase != nil,
+                role: tagOwner != nil
+                    ? (tagOwner == tank.id
+                        ? "IT"
+                        : tank.tagProtection > 0
+                            ? "TAG PROTECTED \(Int(ceil(tank.tagProtection)))s" : nil) : nil)
             if tank.id == localID && ProcessInfo.processInfo.arguments.contains("--probe-muzzle-device") {
                 muzzleDeviceProbeValue =
                     "x=\(tank.x),y=\(tank.y),angle=\(tank.angle),tip=\(30-retraction),barrelHidden=\(retraction>=21 ? 1 : 0),ghost=\(tank.ghostTime),serial=\(tank.spawnSerial),fireX=\(fireOrigin.x),fireY=\(fireOrigin.y),stickX=\(stickOrigin.x),stickY=\(stickOrigin.y)"
@@ -1572,7 +1579,7 @@ private final class TankNode: SKNode {
 
     func update(
         _ tank: ArenaTank, localSeat: Int?, zoom: CGFloat, infinity: Bool, retraction: Double = 0,
-        showWreck: Bool = false
+        showWreck: Bool = false, role: String? = nil
     ) {
         let local = localSeat != nil
         isHidden = infinity && tank.hp <= 0 && !showWreck
@@ -1596,7 +1603,8 @@ private final class TankNode: SKNode {
         barrel.position = CGPoint(x: -retraction * cos(turretRotation), y: -retraction * sin(turretRotation))
         let shields = tank.hp > 0 && tank.shield > 0 ? max(1, min(5, tank.shieldCharges)) : 0
         for (index, ring) in shieldRings.enumerated() { ring.isHidden = index >= shields }
-        protectionRing.isHidden = tank.hp <= 0 || shields > 0 || tank.invulnerable <= 0
+        protectionRing.isHidden =
+            tank.hp <= 0 || shields > 0 || (tank.invulnerable <= 0 && tank.tagProtection <= 0)
         let nextProtectionRadius: CGFloat = local && tank.invulnerable > 0 ? 34 : 25
         if protectionRadius != nextProtectionRadius {
             protectionRadius = nextProtectionRadius
@@ -1628,7 +1636,8 @@ private final class TankNode: SKNode {
         }
         let displayName = CallsignPolicy.displayName(tank.name, bot: tank.bot)
         let text = displayName + (localSeat.map { " (P\($0))" } ?? "")
-        let warning = tank.botWarning
+        let warnings = [role, tank.botWarning].compactMap { $0 }
+        let warning = warnings.isEmpty ? nil : warnings.joined(separator: ", ")
         nameLabel.fontColor = paint
         let size = CGFloat(ArenaTypography.labelSize(zoom: Double(zoom), infinity: infinity))
         if currentText != text || currentWarning != warning || abs(fontSize - size) > 0.01 {

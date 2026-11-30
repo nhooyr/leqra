@@ -61,7 +61,19 @@ Fixed-maze rooms have eight combat seats. Survival has four squad seats, with en
 | Capture the Flag | Return the enemy flag while your flag is at base. |
 | King of the Hill | Hold the hill to earn points. |
 | Survival | Clear waves with your squad. |
+| Tag | Finish with the fewest times tagged IT. |
 | Infinity | Explore an endless maze and score by destroying tanks. |
+
+Tag is free-for-all and lasts 75 seconds by default; change the duration in Rules.
+One randomly chosen tank starts red as IT, without a tag counted against them.
+Everyone else is blue. A hit from IT immediately turns its target red, turns the
+previous IT blue, and adds one to the target's IT count. Tanks stay alive. The
+lowest IT count wins when time runs out; tied lowest counts draw.
+
+Hit the red tank to earn two seconds of protection from its attacks. A hit from
+another blue tank removes that protection without killing or tagging you.
+Ordinary spawn protection, Shields, and Starman still protect tanks. Your saved
+tank color returns in other modes.
 
 Bank shots around corners and collect glowing pickups. Your own shots and grenade blasts leave your tank unharmed. [Power-up guide](POWERUPS.md)
 
