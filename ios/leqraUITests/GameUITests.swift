@@ -1545,6 +1545,74 @@ final class GameUITests: XCTestCase {
     }
 
     @MainActor
+    func testAroundTankAimStaysSelectedWhenFireIsPressedAndDragged() throws {
+        for fixed in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments =
+                [
+                    "--probe-direct-aim", "--public-session-test-namespace",
+                    "aim-priority-" + UUID().uuidString,
+                ] + (fixed ? ["--probe-fixed"] : [])
+            app.launch()
+            defer { app.terminate() }
+            for landscape in [false, true] {
+                XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
+                waitForOrientation(app, landscape: landscape)
+                let stage = arena(in: app)
+                let ready = XCTNSPredicateExpectation(
+                    predicate: NSPredicate { _, _ in
+                        let values = self.p2InputState(stage)
+                        return values["screenX"] != nil && values["fireX"] != nil
+                    }, object: stage)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+                let before = p2InputState(stage)
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let direction = landscape ? Double.pi / 2 : -Double.pi / 2
+                origin.withOffset(
+                    CGVector(
+                        dx: stage.frame.minX + (before["screenX"] ?? 0),
+                        dy: stage.frame.minY + (before["screenY"] ?? 0) + sin(direction) * 40
+                    )
+                ).press(forDuration: 0.05)
+                let aimed = XCTNSPredicateExpectation(
+                    predicate: NSPredicate { _, _ in
+                        guard let angle = self.p2InputState(stage)["angle"] else { return false }
+                        return cos(angle - direction) > 0.999
+                    }, object: stage)
+                XCTAssertEqual(XCTWaiter.wait(for: [aimed], timeout: 5), .completed)
+                let latched = p2InputState(stage)
+                let fire = origin.withOffset(
+                    CGVector(
+                        dx: stage.frame.minX + (latched["fireX"] ?? 0) + 30,
+                        dy: stage.frame.maxY - (latched["fireY"] ?? 0)
+                    ))
+                fire.press(forDuration: 0.08)
+                let firstShot = XCTNSPredicateExpectation(
+                    predicate: NSPredicate { _, _ in
+                        (self.p2InputState(stage)["shotID"] ?? 0) > (latched["shotID"] ?? 0)
+                    }, object: stage)
+                XCTAssertEqual(XCTWaiter.wait(for: [firstShot], timeout: 5), .completed)
+                let first = p2InputState(stage)
+                XCTAssertGreaterThan(cos((first["angle"] ?? 99) - direction), 0.999)
+                XCTAssertEqual(first["shotVX"] ?? 99, 0, accuracy: 0.01)
+                XCTAssertGreaterThan(abs(first["shotVY"] ?? 0), 1)
+                fire.press(
+                    forDuration: 0.05, thenDragTo: fire.withOffset(CGVector(dx: -60, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.8)
+                let held = p2InputState(stage)
+                XCTAssertGreaterThan(held["shotID"] ?? 0, (first["shotID"] ?? 0) + 1)
+                XCTAssertGreaterThan(cos((held["angle"] ?? 99) - direction), 0.999)
+                XCTAssertEqual(held["x"] ?? 0, latched["x"] ?? 0, accuracy: 0.001)
+                XCTAssertEqual(held["y"] ?? 0, latched["y"] ?? 0, accuracy: 0.001)
+                capture(
+                    app,
+                    name: "Around-tank aim wins over Fire " + (fixed ? "fixed " : "Infinity ")
+                        + (landscape ? "landscape" : "portrait"))
+            }
+        }
+    }
+
+    @MainActor
     func testFirePressAimsBeforeTheFirstProjectileInBothLayouts() throws {
         for fixed in [false, true] {
             let app = XCUIApplication()

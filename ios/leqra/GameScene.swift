@@ -508,6 +508,12 @@ final class GameScene: SKScene {
 
     private func publishInput() {
         input = inputSources.input
+        if fireTouch != nil, inputSources.hasDirectAim {
+            fireCrosshair.position = CGPoint(
+                x: inputSources.touch.stickX * 24, y: -inputSources.touch.stickY * 24)
+        } else if inputSources.fireAim == nil {
+            fireCrosshair.position = .zero
+        }
         fireButton.fillTexture = NativeArt.fireButton(held: input.fire, detonate: fireTitle == "BOOM")
         fireButton.fillColor = .white
     }
@@ -1378,6 +1384,7 @@ final class GameScene: SKScene {
     }
 
     private func updateFireAim(_ point: CGPoint) {
+        guard !inputSources.hasDirectAim else { return }
         let dx = Double(point.x - fireOrigin.x)
         let dy = Double(fireOrigin.y - point.y)
         let distance = hypot(dx, dy)

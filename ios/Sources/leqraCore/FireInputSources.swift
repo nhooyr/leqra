@@ -37,6 +37,9 @@ public struct LocalInputSources: Sendable {
     public var fireAim: BeamPoint?
     public var mouseFire = false
     public init() {}
+    public var hasDirectAim: Bool {
+        touch.snapAim && touch.aimOnly && hypot(touch.stickX, touch.stickY) > 0.1
+    }
 
     public var input: GameInput {
         var result = GameInput(
@@ -63,7 +66,7 @@ public struct LocalInputSources: Sendable {
             result.aimOnly = aim.aimOnly
             result.snapAim = aim.snapAim
         }
-        if let fireAim {
+        if !hasDirectAim, let fireAim {
             result.aimX = fireAim.x
             result.aimY = fireAim.y
         } else if !touchActive, !gamepadActive, !gamepad.left, !gamepad.right, let mouseAim {

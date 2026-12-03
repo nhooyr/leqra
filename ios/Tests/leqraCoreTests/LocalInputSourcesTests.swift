@@ -3,6 +3,75 @@ import XCTest
 @testable import leqraCore
 
 final class LocalInputSourcesTests: XCTestCase {
+    func testAroundTankAimWinsOverFireAimInBothTouchOrders() {
+        for fireFirst in [false, true] {
+            var sources = LocalInputSources()
+            if fireFirst {
+                sources.touch.fire = true
+                sources.fireAim = BeamPoint(x: -1, y: 0)
+            }
+            sources.touch.stickX = 0.6
+            sources.touch.stickY = -0.8
+            sources.touch.snapAim = true
+            sources.touch.aimOnly = true
+            if !fireFirst { sources.touch.fire = true }
+            for direction in [BeamPoint(x: -1, y: 0), BeamPoint(x: 0, y: 1)] {
+                sources.fireAim = direction
+                let input = sources.input
+                XCTAssertTrue(sources.hasDirectAim)
+                XCTAssertTrue(input.fire)
+                XCTAssertTrue(input.snapAim)
+                XCTAssertTrue(input.aimOnly)
+                XCTAssertEqual(input.stickX, 0.6)
+                XCTAssertEqual(input.stickY, -0.8)
+                XCTAssertEqual(input.aimX, 0)
+                XCTAssertEqual(input.aimY, 0)
+            }
+        }
+    }
+
+    func testLatchedAroundTankAimSurvivesFireReleaseAndCancellation() {
+        for cancelled in [false, true] {
+            var sources = LocalInputSources()
+            sources.touch = GameInput(fire: true, stickX: 0, stickY: -1, aimOnly: true, snapAim: true)
+            sources.fireAim = BeamPoint(x: 1, y: 0)
+            sources.touch.fire = false
+            if cancelled { sources.fireAim = nil }
+            XCTAssertTrue(sources.hasDirectAim)
+            XCTAssertEqual(sources.input.stickY, -1)
+            XCTAssertEqual(sources.input.aimX, 0)
+            XCTAssertFalse(sources.input.fire)
+            sources.touch.fire = true
+            XCTAssertTrue(sources.input.fire)
+            XCTAssertEqual(sources.input.stickY, -1)
+            XCTAssertEqual(sources.input.aimX, 0)
+        }
+    }
+
+    func testAroundTankAimControlsFirstAndRepeatedProjectilesWithoutMoving() throws {
+        let game = PracticeArena(
+            seed: 42, name: "Pilot", colorIndex: 0, botCount: 0,
+            world: ArenaWorld(width: 1000, height: 1000),
+            initialTanks: [ArenaTank(id: 1, x: 500, y: 500)])
+        var sources = LocalInputSources()
+        sources.touch = GameInput(fire: true, stickX: 0, stickY: -1, aimOnly: true, snapAim: true)
+        sources.fireAim = BeamPoint(x: 1, y: 0)
+        for _ in 0..<45 { game.step(input: sources.input, dt: 1 / 60) }
+        XCTAssertGreaterThan(game.snapshot.bullets.count, 1)
+        for bullet in game.snapshot.bullets {
+            XCTAssertEqual(bullet.vx, 0, accuracy: 1e-9)
+            XCTAssertLessThan(bullet.vy, 0)
+        }
+        let tank = try XCTUnwrap(game.snapshot.tanks.first)
+        XCTAssertEqual(tank.angle, -.pi / 2, accuracy: 1e-9)
+        XCTAssertEqual(tank.x, 500)
+        XCTAssertEqual(tank.y, 500)
+        sources.touch = GameInput(fire: true, stickX: 1)
+        XCTAssertFalse(sources.hasDirectAim)
+        XCTAssertEqual(sources.input.stickX, 1)
+        XCTAssertEqual(sources.input.aimX, 1, "Joystick handoff restores Fire aiming")
+    }
+
     func testFireDragAimsInPlaceWithoutChangingOtherHeldSources() {
         var sources = LocalInputSources()
         sources.touch = GameInput(fire: true)
