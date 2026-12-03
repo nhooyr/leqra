@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Keep the selected around-tank touch aim when pressing or dragging Fire on web, iOS, and Android, so the first shot and held fire stay on target.
 - Add a macOS app built from the shared iOS codebase, with resizable windows, desktop keyboard and mouse controls, and Mac App Store archive support.
 - Let Escape close the ready-room leaderboard on macOS and clarify the separate P1/P2 keyboard layouts.
 - Fix Keychain access in local macOS builds so saving an account key no longer blocks play.

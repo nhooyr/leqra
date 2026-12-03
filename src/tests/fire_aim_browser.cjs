@@ -1,6 +1,18 @@
 "use strict"
 // Run after go build -o bin/leqra ./src. Uses only a disposable loopback server.
 // NODE_PATH=/path/to/playwright/node_modules node src/tests/fire_aim_browser.cjs /tmp/fire-aim
+if (process.argv.includes("-h") || process.argv.includes("--help")) {
+  console.log(
+    "Usage: node src/tests/fire_aim_browser.cjs [artifact-directory]\nVerify mobile Fire aiming and around-tank aim priority against a disposable local server.\nBuild bin/leqra first. LEQRA_FIRE_CASE optionally selects one case.\nOptions: -h, --help; --fish-completions",
+  )
+  process.exit(0)
+}
+if (process.argv.includes("--fish-completions")) {
+  console.log(
+    "complete -c fire_aim_browser.cjs -s h -l help -d 'Show usage'\ncomplete -c fire_aim_browser.cjs -l fish-completions -d 'Print Fish completions'",
+  )
+  process.exit(0)
+}
 const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
@@ -21,6 +33,7 @@ window.__fireFixed = {
  seen: new Set(),
  setup(near) {
   this.seen.clear();
+  this.minimumShot=0;
   this.firstShot=null;
   window.leqraInfinity.close(); mode='room';
   localRoom.rules=validateRoomRules({...defaultRoomRules(),infinity:false,pickupRate:'off'});
@@ -31,7 +44,8 @@ window.__fireFixed = {
   Object.assign(tanks[1],{x:430,y:340,invulnerable:1000,spawnProtected:false,localIndex:1});
   cacheMap(); updateHUD(true); render();
  },
- read() { const t=tanks[0], r=canvas.getBoundingClientRect();for(const b of bullets)if(b.owner===t.id){this.seen.add(b.id);this.firstShot??={vx:b.vx,vy:b.vy,bounces:b.bounces||0};}return {x:t.x,y:t.y,angle:t.angle,bodyAngle:window.leqraNet.bodyHeading(t),hp:t.hp,independentAim:t.independentAim,input:typeof inputState==="function"?inputState(session):null,fired:this.seen.size,firstShot:this.firstShot,fire:primaryFireHeld(),aim:directAim.active,screenX:r.left+offsetX+t.x*scale,screenY:r.top+offsetY+t.y*scale}; }
+ armShot() { this.seen.clear();this.firstShot=null;this.minimumShot=bulletId; },
+ read() { const t=tanks[0], r=canvas.getBoundingClientRect();for(const b of bullets)if(b.owner===t.id&&b.id>this.minimumShot){this.seen.add(b.id);this.firstShot??={vx:b.vx,vy:b.vy,bounces:b.bounces||0};}return {x:t.x,y:t.y,angle:t.angle,bodyAngle:window.leqraNet.bodyHeading(t),hp:t.hp,independentAim:t.independentAim,input:typeof inputState==="function"?inputState(session):null,fired:this.seen.size,firstShot:this.firstShot,fire:primaryFireHeld(),aim:directAim.active,screenX:r.left+offsetX+t.x*scale,screenY:r.top+offsetY+t.y*scale}; }
 };
 window.leqraInfinityArt=Object.freeze({`,
   ),
@@ -41,8 +55,9 @@ window.leqraInfinityArt=Object.freeze({`,
     `
 window.__fireInfinity = {
  seen: new Set(),
- setup(online) { this.seen.clear(); this.firstShot=null; stop(); start(online?'online':'offline',{public:online,roomRules:{infinity:true,infinityRandomBots:false,pickupRate:'off'}}); if(!online) for(const tank of session.tanks) Object.assign(tank,{spawnProtected:false,invulnerable:1000}); },
- read() { const t=session?.tanks.find(t=>t.id===session.id), r=canvas.getBoundingClientRect();if(t)for(const b of session.bullets)if(b.owner===t.id){this.seen.add(b.id);this.firstShot??={vx:b.vx,vy:b.vy,bounces:b.bounces||0};}return t?{x:t.x,y:t.y,angle:t.angle,bodyAngle:window.leqraNet.bodyHeading(t),hp:t.hp,independentAim:t.independentAim,input:typeof inputState==="function"?inputState(session):null,fired:this.seen.size,firstShot:this.firstShot,fire:inputState(session).fire,aim:!!inputState(session).snapAim||Math.hypot(inputState(session).aimX||0,inputState(session).aimY||0)>0.1,joined:session.joined||!session.online,screenX:r.left+r.width/2,screenY:r.top+r.height/2}:null; }
+ setup(online) { this.seen.clear(); this.firstShot=null;this.minimumShot=0; stop(); start(online?'online':'offline',{public:online,roomRules:{infinity:true,infinityRandomBots:false,pickupRate:'off'}}); if(!online) for(const tank of session.tanks) Object.assign(tank,{spawnProtected:false,invulnerable:1000}); },
+ armShot() { this.seen.clear();this.firstShot=null;this.minimumShot=Math.max(0,...session.bullets.map(b=>b.id)); },
+ read() { const t=session?.tanks.find(t=>t.id===session.id), r=canvas.getBoundingClientRect();if(t)for(const b of session.bullets)if(b.owner===t.id&&b.id>this.minimumShot){this.seen.add(b.id);this.firstShot??={vx:b.vx,vy:b.vy,bounces:b.bounces||0};}return t?{x:t.x,y:t.y,angle:t.angle,bodyAngle:window.leqraNet.bodyHeading(t),hp:t.hp,independentAim:t.independentAim,input:typeof inputState==="function"?inputState(session):null,fired:this.seen.size,firstShot:this.firstShot,fire:inputState(session).fire,aim:!!inputState(session).snapAim||Math.hypot(inputState(session).aimX||0,inputState(session).aimY||0)>0.1,joined:session.joined||!session.online,screenX:r.left+r.width/2,screenY:r.top+r.height/2}:null; }
 };
 window.leqraInfinity =`,
   ),
@@ -289,13 +304,71 @@ async function main() {
               button: 0,
             })
           }
+          const selected = await page.evaluate((hook) => window[hook].read(), hook)
+          const arenaSelector = fixed ? "#arena" : "#infiniteCanvas"
+          const aimTouch = {
+            pointerId: 94,
+            pointerType: "touch",
+            button: 0,
+            clientX: selected.screenX,
+            clientY: selected.screenY - 35,
+          }
+          await page.dispatchEvent(arenaSelector, "pointerdown", aimTouch)
+          await page.waitForFunction(
+            (hook) => Math.cos(window[hook].read().angle + Math.PI / 2) > 0.995,
+            hook,
+          )
+          await page.evaluate(
+            (event) => window.dispatchEvent(new PointerEvent("pointerup", { ...event, bubbles: true })),
+            aimTouch,
+          )
+          await page.waitForTimeout(150)
+          await page.evaluate((hook) => window[hook].armShot(), hook)
+          await pointer("pointerdown", buttonCenter.x + 32, buttonCenter.y)
+          await pointer("pointermove", buttonCenter.x, buttonCenter.y + 32)
+          await page.waitForFunction((hook) => window[hook].read().firstShot, hook)
+          const firstDirect = await page.evaluate((hook) => window[hook].read(), hook)
+          assert(
+            Math.abs(firstDirect.firstShot.vx) < 1e-6,
+            caseName + " direct aim must win the first projectile",
+          )
+          assert(
+            Math.abs(firstDirect.firstShot.vy) > 1,
+            caseName + " first direct-aim projectile must travel",
+          )
+          if (!firstDirect.firstShot.bounces)
+            assert(firstDirect.firstShot.vy < 0, caseName + " first direct-aim projectile must travel north")
+          assert(
+            Math.cos(firstDirect.angle + Math.PI / 2) > 0.995,
+            caseName + " Fire drag changed direct aim",
+          )
+          await page.waitForFunction((hook) => window[hook].read().fired >= 2, hook)
+          await page.evaluate(
+            ({ x, y }) =>
+              window.dispatchEvent(
+                new PointerEvent("pointercancel", {
+                  pointerId: 91,
+                  pointerType: "touch",
+                  clientX: x,
+                  clientY: y,
+                  bubbles: true,
+                }),
+              ),
+            buttonCenter,
+          )
+          const released = await page.evaluate((hook) => window[hook].read(), hook)
+          assert.equal(released.fire, false)
+          assert(
+            released.aim && Math.cos(released.angle + Math.PI / 2) > 0.995,
+            caseName + " cancelling Fire cleared latched direct aim",
+          )
           await page.screenshot({
             path: path.join(
               output,
               `${name}-${landscape ? "landscape" : "portrait"}-${mode}-${center ? "center" : "outer"}.png`,
             ),
           })
-          results.push({ name, landscape, mode, stationary: true, firing: true })
+          results.push({ name, landscape, mode, stationary: true, firing: true, directAimPriority: true })
         }
         assert.deepEqual(errors, [])
         await context.close()

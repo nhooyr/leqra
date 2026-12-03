@@ -3922,7 +3922,6 @@
     if (seat) sendInput(seat, performance.now(), true)
   })
   function updateDirectAim(event, nearOnly = false) {
-    if (fireDrag?.active) return false
     if (!session || session.result || pauseMenu.open || (session.online && !session.joined)) return false
     const position = mousePosition(event),
       pilot = session.predictor?.state || session.tanks.find((t) => t.id === session.id)
@@ -3933,6 +3932,10 @@
     directAim.y = position.y / distance
     directAim.active = true
     directAim.independent = false
+    if (fireDrag) {
+      fireDrag.active = false
+      updateFireAim(event)
+    }
     if (mouseSeat() === session) mouseAim = null
     sendInput(session, performance.now(), nearOnly)
     return true
@@ -4022,6 +4025,11 @@
   })
   function updateFireAim(event) {
     if (!session || pauseMenu.open) return false
+    if (directAim.active && !directAim.independent) {
+      fire.style.setProperty("--fire-aim-x", directAim.x * fireDrag.reach + "px")
+      fire.style.setProperty("--fire-aim-y", directAim.y * fireDrag.reach + "px")
+      return false
+    }
     const dx = event.clientX - fireDrag.x,
       dy = event.clientY - fireDrag.y,
       direction = net.fireAimDirection(dx, dy)

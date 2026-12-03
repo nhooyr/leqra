@@ -101,6 +101,8 @@ function boot() {
       documentElement: element(),
       body: element(),
       getSelection: () => selection,
+      querySelectorAll: () => [],
+      querySelector: () => null,
     },
     window = eventTarget()
   const s = {
@@ -113,7 +115,7 @@ function boot() {
       timers.delete(id)
     },
     fireDrag: { id: null, x: 0, y: 0, active: false },
-    directAim: { active: false, id: null, angle: 0 },
+    directAim: { active: false, id: null, angle: 0, independent: false },
     document,
     window,
     $,
@@ -124,10 +126,32 @@ function boot() {
     touchUI: true,
     pendingMatchPresentation: null,
     online: { connected: true, menu: false },
+    performance: { now: () => now },
+    tanks: [{ id: 0, localIndex: 0, alive: true, x: 100, y: 100, r: 17 }],
+    chatHasFocus: () => false,
+    secondLocal: () => null,
+    gamepadInput: () => null,
+    mouseAimHeading: () => null,
     stick: { id: null, x: 0, y: 0, mag: 0, cx: 0, cy: 0, max: 36 },
     mouseAim: { active: false, pointer: null, firePressed: false },
     firePointers: new Set(),
     firePresses: new Set(),
+    keys: new Set(),
+    arenaKeyBlocked: () => false,
+    isControlKey: (code) => ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code),
+    isWeaponKey: () => false,
+    keyForAction: (_seat, action, code) =>
+      ({ forward: "ArrowUp", reverse: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" })[action] === code,
+    controlledTank: () => ({ x: 100, y: 100, r: 17, alive: true }),
+    survivalBreak: () => false,
+    cssW: 400,
+    cssH: 400,
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+    clearMouseAim() {
+      s.mouseAim.active = false
+    },
     clearDirectAim() {
       s.directAim.active = false
       s.directAim.id = null
@@ -140,7 +164,15 @@ function boot() {
     secondaryFireHeld: () => false,
     primaryFireHeld: () => s.firePointers.size > 0,
   }
+  s.online.id = 0
+  s.online.snapshots = [{ received: 0 }]
+  s.heldAction = (_seat, action) =>
+    s.keys.has({ forward: "ArrowUp", reverse: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[action])
+  s.canvas = $("arena")
+  s.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 400 })
   vm.createContext(s)
+  vm.runInContext(declaration("clearDirectAim"), s)
+  vm.runInContext(declaration("localMovementInput") + "\n" + declaration("onlineControls"), s)
   for (const name of [
     "syncPauseButton",
     "preventMatchPinch",
@@ -158,6 +190,14 @@ function boot() {
     ),
     s,
   )
+  const keyStart = sourceIndex(
+    source,
+    "window.addEventListener('keydown'",
+    sourceIndex(source, "function clearDirectAim("),
+  )
+  vm.runInContext(source.slice(keyStart, sourceIndex(source, "window.addEventListener('keyup'", keyStart)), s)
+  const aimStart = sourceIndex(source, "function directAimPoint(")
+  vm.runInContext(source.slice(aimStart, sourceIndex(source, "function clearMouseAim(", aimStart)), s)
   return {
     s,
     $,
@@ -181,6 +221,92 @@ function boot() {
     },
   }
 }
+
+test("around-tank aim stays latched through every Fire press, drag and release path", () => {
+  for (const mode of ["room", "online"])
+    for (const latched of [false, true])
+      for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        const b = boot(),
+          aim = { pointerId: 21, pointerType: "touch", clientX: 100, clientY: 60 },
+          fire = { pointerId: 22, pointerType: "touch", clientX: 80, clientY: 48 },
+          sent = []
+        b.s.mode = mode
+        b.setPhase("playing")
+        b.s.sendOnlineInput = () => sent.push({ ...b.s.onlineControls() })
+        b.s.canvas.emit("pointerdown", aim)
+        if (latched) b.window.emit("pointerup", aim)
+        assert.equal(b.s.directAim.angle, -Math.PI / 2)
+        b.$("fireBtn").emit("pointerdown", fire)
+        b.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+        assert.equal(b.s.directAim.angle, -Math.PI / 2, mode + " " + end)
+        assert.equal(b.s.directAim.independent, false)
+        assert.equal(b.s.primaryFireHeld(), true)
+        assert.equal(b.s.firePresses.size, 1)
+        const controls =
+          mode === "online" ? sent.find((input) => input.fire) : b.s.localMovementInput(b.s.tanks[0])
+        assert.ok(controls, "the first firing input is available immediately")
+        assert.equal(controls.snapAim, true)
+        assert.equal(controls.aimOnly, true)
+        assert.ok(Math.abs(controls.stickX) < 1e-7)
+        assert.equal(
+          controls.stickY,
+          -1,
+          "the first shot uses the around-tank direction through the real movement/input builder",
+        )
+        b.$("fireBtn").emit(end, fire)
+        assert.equal(b.s.primaryFireHeld(), false)
+        assert.equal(b.s.directAim.active, true)
+        assert.equal(b.s.directAim.angle, -Math.PI / 2)
+        assert.equal(b.s.directAim.id, latched ? null : aim.pointerId)
+      }
+})
+
+test("around-tank touches preempt a held Fire drag and remain active after Fire cancellation", () => {
+  for (const mode of ["room", "online"]) {
+    const b = boot(),
+      fire = { pointerId: 31, pointerType: "touch", clientX: 80, clientY: 48 },
+      aim = { pointerId: 32, pointerType: "touch", clientX: 100, clientY: 60 }
+    b.s.mode = mode
+    b.setPhase("playing")
+    b.$("fireBtn").emit("pointerdown", fire)
+    assert.equal(b.s.fireDrag.active, true)
+    assert.equal(b.s.directAim.independent, true)
+    b.s.canvas.emit("pointerdown", aim)
+    assert.equal(b.s.directAim.angle, -Math.PI / 2)
+    assert.equal(b.s.fireDrag.active, false)
+    assert.ok(Math.abs(parseFloat(b.$("fireBtn").style["--fire-aim-x"])) < 1e-7)
+    b.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+    assert.equal(b.s.directAim.angle, -Math.PI / 2)
+    b.window.emit("pointermove", { ...aim, clientX: 60, clientY: 100 })
+    assert.equal(b.s.directAim.angle, Math.PI)
+    b.window.emit("pointerup", aim)
+    b.$("fireBtn").emit("pointercancel", fire)
+    assert.equal(b.s.directAim.active, true)
+    assert.equal(b.s.directAim.angle, Math.PI)
+    assert.equal(b.s.primaryFireHeld(), false)
+  }
+})
+
+test("joystick and fresh steering keys clear latched direct aim and allow Fire aiming again", () => {
+  for (const control of ["joystick", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+    const b = boot(),
+      aim = { pointerId: 41, pointerType: "touch", clientX: 100, clientY: 60 },
+      fire = { pointerId: 42, pointerType: "touch", clientX: 80, clientY: 48 }
+    b.setPhase("playing")
+    b.s.canvas.emit("pointerdown", aim)
+    b.window.emit("pointerup", aim)
+    b.$("fireBtn").emit("pointerdown", fire)
+    if (control === "joystick")
+      b.$("stickZone").emit("pointerdown", { pointerId: 43, pointerType: "touch", clientX: 80, clientY: 48 })
+    else b.window.emit("keydown", { code: control, target: { tagName: "CANVAS" } })
+    assert.equal(b.s.directAim.active, false, control)
+    b.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+    assert.equal(b.s.directAim.active, true)
+    assert.equal(b.s.directAim.independent, true)
+    assert.equal(b.s.directAim.angle, Math.PI / 2)
+    assert.equal(b.s.primaryFireHeld(), true)
+  }
+})
 
 test("pinch is blocked throughout local and online active phases, including menus and disconnection", () => {
   for (const mode of ["room", "solo", "duel", "online"]) {

@@ -16825,6 +16825,11 @@
       if (element === fireButton) fireButton.classList.add("held")
     }
     function updatePracticeFireAim(e) {
+      if (touchAim !== null) {
+        fireButton.style.setProperty("--fire-aim-x", Math.cos(touchAim) * practiceFireDrag.reach + "px")
+        fireButton.style.setProperty("--fire-aim-y", Math.sin(touchAim) * practiceFireDrag.reach + "px")
+        return
+      }
       const dx = e.clientX - practiceFireDrag.x,
         dy = e.clientY - practiceFireDrag.y,
         direction = Net.fireAimDirection(dx, dy)
@@ -16854,6 +16859,10 @@
         e.preventDefault()
         touchAim = angle
         fireAim = null
+        if (practiceFireDrag) {
+          practiceFireDrag.active = false
+          updatePracticeFireAim(e)
+        }
         aimID = e.pointerId
         capturePointer(arena, aimID)
       } else if (!usesTouch() && e.pointerType === "mouse") {
@@ -16880,6 +16889,7 @@
       } else if (e.pointerId === aimID) {
         e.preventDefault()
         touchAim = demo.aimAt(e.clientX, e.clientY, false) ?? touchAim
+        if (practiceFireDrag) updatePracticeFireAim(e)
       }
     })
     function release(e) {
@@ -17660,6 +17670,11 @@
     if (!was && mode === "online") sendOnlineInput(true)
   }
   function updatePointerFireAim(e) {
+    if (directAim.active && !directAim.independent) {
+      $("fireBtn").style.setProperty("--fire-aim-x", Math.cos(directAim.angle) * fireDrag.reach + "px")
+      $("fireBtn").style.setProperty("--fire-aim-y", Math.sin(directAim.angle) * fireDrag.reach + "px")
+      return false
+    }
     const dx = e.clientX - fireDrag.x,
       dy = e.clientY - fireDrag.y,
       direction = Net.fireAimDirection(dx, dy)
@@ -17767,12 +17782,13 @@
     return Math.atan2(dy, dx)
   }
   function updateDirectAim(e, nearOnly = false) {
-    if (fireDrag.active) return false
     const angle = directAimPoint(e, nearOnly)
     if (angle === null) return false
+    fireDrag.active = false
     directAim.active = true
     directAim.independent = false
     directAim.angle = angle
+    if (fireDrag.id !== null) updatePointerFireAim(e)
     if (!hardwareUsesP2()) clearMouseAim()
     if (mode === "online") sendOnlineInput(nearOnly)
     return true

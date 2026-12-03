@@ -584,6 +584,99 @@ test("Quick Tour score changes only after a real hit on the stationary target", 
   assert.equal(practice.score, 1, "the target stays destroyed")
 })
 
+test("Quick Tour around-tank aim takes priority over Fire before and after releasing the aiming finger", () => {
+  const source = readFileSync(assetPath("game.js"), "utf8"),
+    start = sourceIndex(source, "function initIntroTour(")
+  for (const fireFirst of [false, true])
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      const h = harness(),
+        { $ } = h.context,
+        calls = [],
+        dialog = $("introTourDialog"),
+        next = $("introTourNext")
+      dialog.querySelectorAll = () => Array.from({ length: 4 }, (_, index) => $("tourPage" + index))
+      Object.assign(h.context, {
+        mode: "room",
+        phase: "menu",
+        guideEnabled: true,
+        clamp: h.window.leqraNet.clamp,
+        syncIntroTourControls: () => ({}),
+        syncControlIdentities: () => {
+          $("introTourTouchControls").hidden = false
+        },
+        setText: (id, text) => {
+          $(id).textContent = String(text)
+        },
+        setStyle: (el, key, value) => el.style.setProperty(key, value),
+        openFeature: () => dialog.showModal(),
+        closeFeature: () => dialog.close(),
+        syncArenaAudio() {},
+        save() {},
+        capturePointer() {},
+        initAudio() {},
+        primeAudioUnlock() {},
+        gamepads: { clear() {} },
+        gamepadInput: () => null,
+        browserGamepads: () => null,
+      })
+      h.window.leqraGamepads = require(assetPath("gamepads.js"))
+      h.window.leqraInfinity = {
+        ...h.window.leqraInfinity,
+        createTourArena: () => ({
+          readiness: 1,
+          score: 0,
+          aimAt: (x, y) => Math.atan2(y, x),
+          render() {},
+          step(_dt, controls, held, pressed) {
+            calls.push({ ...controls, held, pressed })
+            return { moved: true, fired: held || pressed }
+          },
+        }),
+      }
+      vm.runInContext(source.slice(start, functionEnd(source, start)) + "\ninitIntroTour();", h.context)
+      h.advance(3)
+      next.onclick()
+      h.advance(2)
+      const fire = { pointerType: "touch", button: 0, pointerId: 71, clientX: 80, clientY: 48 },
+        aim = { pointerType: "touch", button: 0, pointerId: 72, clientX: -1, clientY: 0 }
+      if (fireFirst) $("introTourFireButton").emit("pointerdown", fire)
+      $("introTourCanvas").emit("pointerdown", aim)
+      if (!fireFirst) h.window.emit("pointerup", aim)
+      calls.length = 0
+      if (!fireFirst) $("introTourFireButton").emit("pointerdown", fire)
+      h.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+      h.advance(3)
+      const fired = calls.find((call) => call.held || call.pressed)
+      assert.ok(fired, "Fire still acts immediately while around-tank aim owns direction")
+      assert.equal(fired.snapAim, true)
+      assert.equal(fired.stickX, -1)
+      assert.ok(Math.abs(fired.stickY) < 1e-7)
+      assert.equal(fired.aimX || 0, 0, "Fire drag must not set independent turret direction")
+      assert.ok(
+        calls.every((call) => call.held),
+        "Fire remains continuous",
+      )
+      h.window.emit(end, fire)
+      calls.length = 0
+      h.advance(2)
+      assert.equal(calls.at(-1).held, false)
+      assert.equal(calls.at(-1).snapAim, true)
+      assert.equal(calls.at(-1).stickX, -1)
+      $("introTourStick").emit("pointerdown", {
+        pointerType: "touch",
+        button: 0,
+        pointerId: 73,
+        clientX: 80,
+        clientY: 48,
+      })
+      $("introTourFireButton").emit("pointerdown", { ...fire, pointerId: 74, clientX: 48, clientY: 80 })
+      h.advance(2)
+      assert.equal(calls.at(-1).snapAim, false)
+      assert.equal(calls.at(-1).aimY, 1, "joystick movement releases direct aim so Fire can aim again")
+      dialog.close()
+    }
+})
+
 test("Quick Tour requires the demonstrated action on each page and resets on replay", () => {
   const source = readFileSync(assetPath("game.js"), "utf8"),
     start = sourceIndex(source, "function initIntroTour(")
@@ -6324,6 +6417,107 @@ test("Infinity direct touch snaps in place, supports fire independently, and res
   assert.equal(packet.snapAim, undefined)
   assert.equal(packet.aimOnly, false)
   assert.equal(packet.stickY, 1)
+  h.infinity.close()
+})
+
+test("Infinity around-tank aim owns held and latched direction through Fire presses, drags and release paths", () => {
+  for (const online of [false, true])
+    for (const latched of [false, true])
+      for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        const h = harness(undefined, true)
+        h.infinity.start(online ? "online" : "offline", { roomRules: { infinityRandomBots: false } })
+        const socket = h.sockets[0]
+        if (online) {
+          socket.receive({ type: "welcome", id: 1, seed: 0 })
+          socket.receive({
+            type: "state",
+            tanks: [{ id: 1, x: 42, y: 42, angle: 0, hp: 1 }],
+            bullets: [],
+            leaderboard: [],
+            players: 1,
+          })
+        } else {
+          h.state().nextBot = h.state().nextPickup = Infinity
+          h.state().tanks.forEach((tank) => {
+            tank.invulnerable = 0
+            tank.spawnProtected = false
+          })
+        }
+        const canvas = h.byID("infiniteCanvas")
+        canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 390, height: 740 })
+        const aim = { pointerType: "touch", button: 0, pointerId: 41, clientX: 205, clientY: 350 },
+          fire = { pointerType: "touch", button: 0, pointerId: 42, clientX: 80, clientY: 48 }
+        canvas.emit("pointerdown", aim)
+        if (latched) h.window.emit("pointerup", aim)
+        const start = socket?.sent.length || 0
+        h.byID("infiniteFire").emit("pointerdown", fire)
+        h.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+        if (online) {
+          const first = socket.sent.slice(start).find((packet) => packet.type === "input" && packet.fire)
+          assert.ok(first)
+          assert.equal(first.snapAim, true)
+          assert.equal(first.aimOnly, true)
+          assert.equal(first.stickX, 0)
+          assert.equal(first.stickY, -1)
+        } else {
+          h.advance(2)
+          assert.equal(h.state().tanks[0].angle, -Math.PI / 2)
+          const shot = h.state().bullets[0]
+          assert.ok(
+            shot && shot.vy < 0 && Math.abs(shot.vx) < 1e-7,
+            "first projectile follows the selected around-tank aim",
+          )
+        }
+        h.window.emit(end, fire)
+        if (online) {
+          const packet = socket.sent.at(-1)
+          assert.equal(packet.fire, false)
+          assert.equal(packet.snapAim, true)
+          assert.equal(packet.stickY, -1)
+        } else {
+          h.advance(2)
+          assert.equal(h.state().tanks[0].angle, -Math.PI / 2)
+        }
+        h.infinity.close()
+      }
+})
+
+test("Infinity direct aim preempts an existing Fire drag and steering hands aim back to Fire", () => {
+  const h = harness(undefined, true)
+  h.infinity.start("online")
+  const socket = h.sockets[0]
+  socket.receive({ type: "welcome", id: 1, seed: 0 })
+  socket.receive({
+    type: "state",
+    tanks: [{ id: 1, x: 42, y: 42, angle: 0, hp: 1 }],
+    bullets: [],
+    leaderboard: [],
+    players: 1,
+  })
+  const canvas = h.byID("infiniteCanvas")
+  canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 390, height: 740 })
+  const fire = { pointerType: "touch", button: 0, pointerId: 43, clientX: 80, clientY: 48 },
+    aim = { pointerType: "touch", button: 0, pointerId: 44, clientX: 205, clientY: 350 }
+  h.byID("infiniteFire").emit("pointerdown", fire)
+  assert.equal(socket.sent.at(-1).aimX, 1)
+  canvas.emit("pointerdown", aim)
+  assert.equal(socket.sent.at(-1).snapAim, true)
+  assert.equal(socket.sent.at(-1).stickY, -1)
+  h.window.emit("pointerup", aim)
+  h.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+  assert.equal(socket.sent.at(-1).snapAim, true)
+  assert.equal(socket.sent.at(-1).stickY, -1)
+  h.byID("infiniteStick").emit("pointerdown", {
+    pointerType: "touch",
+    button: 0,
+    pointerId: 45,
+    clientX: 80,
+    clientY: 48,
+  })
+  h.window.emit("pointermove", { ...fire, clientX: 48, clientY: 80 })
+  assert.equal(socket.sent.at(-1).snapAim, undefined)
+  assert.equal(socket.sent.at(-1).aimY, 1)
+  assert.equal(socket.sent.at(-1).fire, true)
   h.infinity.close()
 })
 
