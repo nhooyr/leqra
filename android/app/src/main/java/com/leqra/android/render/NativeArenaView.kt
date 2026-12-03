@@ -52,9 +52,11 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     private var fireCrosshairY = 0f
     val input: GameInput
         get() =
-            fireAim?.let { (x, y) ->
-                touchControls.copy(aimX = x, aimY = y)
-            } ?: touchControls
+            fireAim
+                ?.takeUnless { touchControls.snapAim }
+                ?.let { (x, y) ->
+                    touchControls.copy(aimX = x, aimY = y)
+                } ?: touchControls
 
     var renderedFrames: Long = 0
         private set
@@ -421,7 +423,13 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         guideReady = false
     }
 
-    fun resetControls() {
+    fun resetControls() = resetControls(preserveDirectAim = false)
+
+    private fun resetControls(preserveDirectAim: Boolean) {
+        val retainedAim =
+            if (preserveDirectAim && touchControls.snapAim)
+                touchControls.stickX to touchControls.stickY
+            else null
         clearMouseControls()
         aimPointer = -1
         stickPointer = -1
@@ -437,10 +445,10 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         touchControls.left = false
         touchControls.right = false
         touchControls.fire = false
-        touchControls.stickX = 0.0
-        touchControls.stickY = 0.0
-        touchControls.aimOnly = false
-        touchControls.snapAim = false
+        touchControls.stickX = retainedAim?.first ?: 0.0
+        touchControls.stickY = retainedAim?.second ?: 0.0
+        touchControls.aimOnly = retainedAim != null
+        touchControls.snapAim = retainedAim != null
         onInput?.invoke(input.copy())
         previewRecoil = 0.0
         localPreviewRecoil = 0.0
@@ -1724,6 +1732,11 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     }
 
     private fun updateFireAim(x: Float, y: Float) {
+        if (touchControls.snapAim) {
+            fireCrosshairX = (touchControls.stickX * 24).toFloat()
+            fireCrosshairY = (touchControls.stickY * 24).toFloat()
+            return
+        }
         val dx = x - fireX
         val dy = y - fireY
         val distance = hypot(dx, dy)
@@ -1771,10 +1784,17 @@ constructor(context: Context, attributes: AttributeSet? = null) :
             )
                 return false
             fireAim = null
+            fireCrosshairX = 0f
+            fireCrosshairY = 0f
             touchControls.stickX = (dx / distance).toDouble()
             touchControls.stickY = (dy / distance).toDouble()
+            touchControls.touchAim = true
             touchControls.aimOnly = true
             touchControls.snapAim = true
+            if (fireHeld) {
+                fireCrosshairX = (touchControls.stickX * 24).toFloat()
+                fireCrosshairY = (touchControls.stickY * 24).toFloat()
+            }
             knobX = 0f
             knobY = 0f
             return true
@@ -1843,7 +1863,7 @@ constructor(context: Context, attributes: AttributeSet? = null) :
                 if (action == MotionEvent.ACTION_UP) performClick()
             }
             MotionEvent.ACTION_CANCEL -> {
-                resetControls()
+                resetControls(preserveDirectAim = aimPointer < 0)
                 return true
             }
         }
@@ -1880,6 +1900,7 @@ constructor(context: Context, attributes: AttributeSet? = null) :
             }
             else -> return false
         }
+        if (down && code != KeyEvent.KEYCODE_SPACE) clearDirectAim()
         touchControls.touchAim = false
         onInput?.invoke(input.copy())
         return true
