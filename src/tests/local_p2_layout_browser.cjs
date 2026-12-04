@@ -1,5 +1,5 @@
 "use strict"
-// Optional phone/tablet HUD regression test against a disposable loopback server.
+// Optional HUD layout regression test against a disposable loopback server.
 // node src/tests/local_p2_layout_browser.cjs http://127.0.0.1:8080 --browser=chromium
 const assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -44,7 +44,6 @@ async function checkStatusPlacement(page, arena, label) {
         return { top, bottom, height, left, right, width }
       }
     return {
-      footer: document.body.classList.contains("status-footer"),
       combined: document.body.classList.contains("tablet-header"),
       header: rect(header),
       stage: rect(stage),
@@ -71,6 +70,7 @@ async function checkStatusPlacement(page, arena, label) {
   }, arena)
   assert.ok(data.status.height > 0, label + " status hidden")
   assert.ok(data.header.bottom <= data.stage.top + 1, label + " main header moved below the maze")
+  assert.ok(data.status.bottom <= data.stage.top + 1, label + " status moved below the maze top")
   if (data.combined) {
     assert.equal(data.statusInHeader, true, label + " tablet status is outside main header")
     assert.equal(data.headerStatusCount, 1, label + " tablet header duplicates arena status")
@@ -98,9 +98,7 @@ async function checkStatusPlacement(page, arena, label) {
       assert.equal(data.statusOverflows, false, label + " ordinary tablet status needs horizontal scrolling")
   } else {
     assert.equal(data.statusInHeader, false, label + " separate arena status moved into main header")
-    if (data.footer)
-      assert.ok(data.status.top >= data.stage.bottom - 1, label + " status is not below the maze")
-    else assert.ok(data.status.bottom <= data.stage.top + 1, label + " phone status moved below the maze")
+    assert.ok(data.status.top >= data.header.bottom - 1, label + " arena status overlaps the main header")
   }
   for (const text of data.statusText) {
     assert.ok(text.font >= 10, label + " status text too small: " + text.text)
@@ -116,11 +114,13 @@ async function checkPreviewCoverage(page, label) {
   })
   await page.waitForFunction(() => document.body.classList.contains("infinity-preview"))
   const data = await page.evaluate(() => {
-    const stage = document.querySelector(".arena-stage").getBoundingClientRect(),
+    const shell = document.querySelector(".arena-shell").getBoundingClientRect(),
+      stage = document.querySelector(".arena-stage").getBoundingClientRect(),
       wrap = document.querySelector(".arena-wrap").getBoundingClientRect(),
       canvas = document.querySelector("#arena").getBoundingClientRect(),
       hud = document.querySelector(".underbar")
     return {
+      shell: shell.bottom,
       stage: stage.bottom,
       wrap: wrap.bottom,
       canvas: canvas.bottom,
@@ -133,22 +133,27 @@ async function checkPreviewCoverage(page, label) {
     assert.equal(data.hudDisplay, "none", label + " inactive HUD still reserves preview space")
     assert.equal(data.hudHeight, 0, label + " blank strip below preview")
     assert.ok(Math.abs(data.stage - data.wrap) < 1, label + " preview does not fill the stage")
+    assert.ok(Math.abs(data.shell - data.stage) <= 1, label + " preview leaves a gap below the stage")
   }
   assert.ok(Math.abs(data.canvas - data.wrap) < 1, label + " preview canvas leaves a bottom gap")
   await checkStatusPlacement(page, "fixed", label + " preview")
   await page.screenshot({ path: path.join(output, label.replace(/[^a-z0-9]+/gi, "-") + "-preview.png") })
-  if (await page.evaluate(() => document.body.classList.contains("tablet-header"))) {
+  if (!data.touch || (await page.evaluate(() => document.body.classList.contains("tablet-header")))) {
     await page.locator("#infinityPreviewScoreboardBtn").click()
+    const panel = page.locator("#infinityPreviewScoreboard")
     assert.equal(
-      await page.locator("#infinityPreviewScoreboard").evaluate((panel) => panel.open && !panel.hidden),
+      await panel.evaluate((node) => node.open && !node.hidden),
       true,
-      label + " tablet leaderboard does not open",
+      label + " leaderboard does not open",
     )
+    const status = await page.locator("#infinityPreviewBar").boundingBox()
+    const leaderboard = await panel.boundingBox()
+    assert.ok(leaderboard.y >= status.y + status.height - 1, label + " leaderboard opens above the status")
     await page.locator("#infinityPreviewScoreboardNote").click()
     assert.equal(
-      await page.locator("#infinityPreviewScoreboard").evaluate((panel) => panel.open && !panel.hidden),
+      await panel.evaluate((node) => node.open && !node.hidden),
       true,
-      label + " interacting with tablet leaderboard closes it",
+      label + " interacting with leaderboard closes it",
     )
     await page.locator("#infinityPreviewScoreboardBtn").click()
   }
@@ -270,7 +275,7 @@ async function checkHUD(page, arena, variant, label) {
         panel.rect.top >= data.header.bottom - 1 && panel.rect.bottom <= data.stage.top + 1,
         label + " pilot status must stay between the header and playfield",
       )
-    else assert.ok(panel.rect.top >= data.stage.bottom - 1, label + " desktop status stays below the arena")
+    else assert.ok(panel.rect.top >= data.stage.bottom - 1, label + " desktop loadout stays below the arena")
     assert.ok(
       panel.rect.left >= -1 &&
         panel.rect.right <= data.width + 1 &&

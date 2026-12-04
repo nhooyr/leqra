@@ -80,20 +80,19 @@ function boot(width, height, coarse = false) {
   return s
 }
 
-test("desktop uses a status footer, tablets combine the header, and phones retain two top rows", () => {
-  for (const [width, height, touch, device, footer, combined] of [
-    [1440, 900, false, [1440, 900], true, false],
-    [500, 800, false, [1440, 900], true, false],
-    [768, 1024, true, [768, 1024], false, true],
-    [1024, 768, true, [768, 1024], false, true],
-    [500, 768, true, [768, 1024], false, true],
-    [390, 844, true, [390, 844], false, false],
-    [844, 390, true, [390, 844], false, false],
+test("only touch tablets combine the toolbar and arena status", () => {
+  for (const [width, height, touch, device, combined] of [
+    [1440, 900, false, [1440, 900], false],
+    [500, 800, false, [1440, 900], false],
+    [768, 1024, true, [768, 1024], true],
+    [1024, 768, true, [768, 1024], true],
+    [500, 768, true, [768, 1024], true],
+    [390, 844, true, [390, 844], false],
+    [844, 390, true, [390, 844], false],
   ]) {
     const s = boot(width, height, touch)
     s.window.screen = { width: device[0], height: device[1] }
     s.setLayout()
-    assert.equal(s.document.body.classList.contains("status-footer"), footer, width + "x" + height)
     assert.equal(s.document.body.classList.contains("tablet-header"), combined, width + "x" + height)
   }
 })

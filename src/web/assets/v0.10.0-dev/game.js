@@ -1492,7 +1492,6 @@
     const touchDevice = coarse || (navigator.maxTouchPoints || 0) > 0,
       deviceWidth = window.screen?.width || innerWidth,
       deviceHeight = window.screen?.height || innerHeight
-    document.body.classList.toggle("status-footer", !touchDevice)
     document.body.classList.toggle("tablet-header", touchDevice && Math.min(deviceWidth, deviceHeight) >= 600)
     syncArenaHeader()
     renderPowerLegend()
