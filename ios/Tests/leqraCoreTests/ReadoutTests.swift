@@ -198,8 +198,7 @@ final class ReadoutTests: XCTestCase {
     func testFriendlyHomingLockRespectsNormalizedRulesAndFriendlyFire() throws {
         let payload =
             ##"{"type":"state","phase":"playing","tanks":[{"id":1,"alive":true,"team":1},{"id":2,"alive":true,"team":1}],"bullets":[{"id":9,"owner":2,"kind":"homing","target":1,"life":2}],"rules":{"friendlyFire":false},"pickups":[]}"##
-        let normalized = try SnapshotDecoder.normalized(data: Data(payload.utf8), previousWorld: nil)
-        var state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        var state = try SnapshotDecoder.snapshot(Data(payload.utf8))
         XCTAssertFalse(state.tanks[0].locked)
         XCTAssertFalse(PilotReadout(tank: state.tanks[0], snapshot: state, infinity: false).locked)
         state.rules?.friendlyFire = true

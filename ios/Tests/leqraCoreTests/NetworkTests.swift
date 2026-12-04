@@ -16,9 +16,7 @@ final class NetworkTests: XCTestCase {
         let data = Data(
             #"{"type":"state","phase":"playing","tanks":[],"bullets":[],"events":[{"id":8,"type":"shot","text":"laser","owner":0,"player":0,"tick":420,"spawnSerial":7,"shotSerial":9007199254740991}]}"#
                 .utf8)
-        let normalized = try SnapshotDecoder.normalized(data: data, previousWorld: nil)
-        let effect = try XCTUnwrap(
-            JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data).effects.first)
+        let effect = try XCTUnwrap(SnapshotDecoder.snapshot(data).effects.first)
         XCTAssertEqual(effect.kind, "shot:laser")
         XCTAssertEqual(effect.player, 0)
         XCTAssertEqual(effect.tick, 420)
@@ -82,8 +80,7 @@ final class NetworkTests: XCTestCase {
         let data = Data(
             ##"{"type":"state","phase":"playing","tick":2,"scores":[3,4],"tanks":[{"id":0,"name":"SNOW","alive":true,"color":"#73cee4","x":42,"y":42},{"id":1,"name":"FOX","alive":false,"color":"#ff9679","respawnTime":1}],"bullets":[{"id":9,"owner":0,"x":1,"y":2,"color":"#73cee4"}],"machineBullets":[[10,1,3,1,42,43,846,0,0.2,1.8,0,1]],"pickups":[],"events":[{"id":1,"type":"laser","x":2,"y":3,"owner":0,"points":[{"x":2,"y":3},{"x":20,"y":3}]}],"world":{"width":84,"height":84,"walls":[{"x":0,"y":0,"w":84,"h":8,"axis":"h","line":0}]}}"##
                 .utf8)
-        let normalized = try SnapshotDecoder.normalized(data: data, previousWorld: nil)
-        let state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        let state = try SnapshotDecoder.snapshot(data)
         XCTAssertEqual(state.tanks.map(\.hp), [1, 0])
         XCTAssertEqual(state.tanks.map(\.colorIndex), [2, 1])
         XCTAssertEqual(state.tanks.map(\.score), [3, 4])
@@ -96,29 +93,30 @@ final class NetworkTests: XCTestCase {
         XCTAssertEqual(state.world?.walls.count, 1)
         let next = Data(
             #"{"type":"state","phase":"playing","tick":4,"tanks":[],"bullets":[],"pickups":[]}"#.utf8)
-        let retained = try SnapshotDecoder.normalized(data: next, previousWorld: normalized.world)
-        XCTAssertEqual(try JSONDecoder().decode(ArenaSnapshot.self, from: retained.data).world?.width, 84)
+        let retained = try SnapshotDecoder.snapshot(next, previousWorld: state.world)
+        XCTAssertEqual(retained.world, state.world)
     }
 
     func testInfinitySnapshotsPreserveAuthoritativeStateAndDefaults() throws {
         let data = Data(
-            #"{"type":"state","tick":2,"tanks":[{"id":1,"name":"SNOW","hp":0,"spawnSerial":4,"ack":17,"ackSteps":2,"colorIndex":0,"respawnTime":0.5}],"bullets":[],"pickups":[],"players":1,"tankCount":8,"leaderboard":[{"id":1,"name":"SNOW","score":3,"bot":false,"colorIndex":0}]}"#
+            #"{"type":"state","tick":2,"tanks":[{"id":1,"name":"SNOW","hp":0,"spawnSerial":4,"ack":17,"ackSteps":2,"colorIndex":0,"respawnTime":0.5}],"bullets":[],"players":1,"tankCount":8,"leaderboard":[{"id":1,"name":"SNOW","score":3,"bot":false,"colorIndex":0}]}"#
                 .utf8)
-        let normalized = try SnapshotDecoder.normalized(data: data, previousWorld: ["width": 42])
-        let state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        let state = try SnapshotDecoder.snapshot(data, previousWorld: ArenaWorld(width: 42))
         XCTAssertEqual(state.tanks[0].ack, 17)
         XCTAssertEqual(state.tanks[0].hp, 0)
         XCTAssertEqual(state.tanks[0].spawnSerial, 4)
         XCTAssertEqual(state.tanks[0].respawnTime, 0.5)
         XCTAssertNil(state.world)
-        XCTAssertNil(normalized.world)
+        XCTAssertTrue(state.pickups.isEmpty)
     }
 
     func testSnapshotRejectsMissingRequiredCollections() {
         for message in [
             #"{"type":"state","tanks":[],"bullets":[]}"#, #"{"type":"state","tanks":[],"leaderboard":[]}"#,
         ] {
-            XCTAssertThrowsError(try SnapshotDecoder.normalized(data: Data(message.utf8), previousWorld: nil))
+            XCTAssertThrowsError(try SnapshotDecoder.snapshot(Data(message.utf8))) { error in
+                XCTAssertEqual(error as? GameNetworkError, .invalidResponse)
+            }
         }
     }
 

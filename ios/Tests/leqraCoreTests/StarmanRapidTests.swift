@@ -101,14 +101,12 @@ final class StarmanRapidTests: XCTestCase {
                 ProjectileAppearance.rapidTracerLength(ArenaBullet(vx: vx, vy: vy, kind: "cannon")), 0)
         }
         let wire: [String: Any] = [
-            "phase": "playing", "tick": 2,
+            "type": "state", "phase": "playing", "tick": 2,
             "tanks": [["id": 0, "alive": true, "power": "rapid", "starmanTime": 0, "ammoEpoch": 9]],
             "bullets": [],
             "machineBullets": [[10, 0, 42, 42, 70, 42, 1692, 0, 0.2, 0.4, 0, 0]], "machineAmmoEpochs": [9],
         ]
-        let normalized = try SnapshotDecoder.normalized(
-            data: JSONSerialization.data(withJSONObject: wire), previousWorld: nil)
-        let state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        let state = try SnapshotDecoder.snapshot(JSONSerialization.data(withJSONObject: wire))
         XCTAssertEqual(state.bullets.first?.vx, 1692)
         XCTAssertEqual(state.bullets.first?.life, 0.4)
         XCTAssertEqual(ProjectileAppearance.rapidTracerLength(try XCTUnwrap(state.bullets.first)), 16)

@@ -89,8 +89,7 @@ final class NativeRoomTests: XCTestCase {
         let data = Data(
             #"{"type":"state","phase":"playing","tick":4,"tanks":[{"id":0,"alive":true,"team":1},{"id":1,"alive":true,"team":2}],"bullets":[{"id":1,"owner":0,"kind":"grenade","life":6},{"id":2,"owner":0,"kind":"rapid","life":1},{"id":3,"owner":1,"kind":"homing","target":0,"life":2}],"boostedBulletIds":[2],"rules":{"friendlyFire":false},"events":[{"id":1,"type":"shot","text":"homing","owner":1}]}"#
                 .utf8)
-        let normalized = try SnapshotDecoder.normalized(data: data, previousWorld: nil)
-        let state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        let state = try SnapshotDecoder.snapshot(data)
         XCTAssertEqual(state.tanks[0].ammoUsed, 1)
         XCTAssertEqual(state.tanks[0].grenades, 1)
         XCTAssertEqual(state.tanks[0].grenadeLife, 6)
@@ -100,9 +99,8 @@ final class NativeRoomTests: XCTestCase {
         var tanks = try XCTUnwrap(allied["tanks"] as? [[String: Any]])
         tanks[1]["team"] = 1
         allied["tanks"] = tanks
-        let safe = try SnapshotDecoder.normalized(
-            data: JSONSerialization.data(withJSONObject: allied), previousWorld: nil)
-        XCTAssertFalse(try JSONDecoder().decode(ArenaSnapshot.self, from: safe.data).tanks[0].locked)
+        let safe = try SnapshotDecoder.snapshot(JSONSerialization.data(withJSONObject: allied))
+        XCTAssertFalse(safe.tanks[0].locked)
     }
 
     /// Uses a disposable Go server, never the public deployment.

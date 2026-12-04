@@ -347,7 +347,7 @@ private struct ServerProtocolMetadata: Decodable {
     private var epoch = UUID()
     private var isInfinity = false
     private var pendingJoin: [String: Any] = [:]
-    private var lastWorld: Any?
+    private var lastWorld: ArenaWorld?
     private var lastReceived = Date()
     private var latencySampler = NetworkLatencySampler()
     private var sentSequence: UInt64 = 0
@@ -736,6 +736,7 @@ private struct ServerProtocolMetadata: Decodable {
                     self.sendCommand(command)
                 }
                 self.startHeartbeat(epoch: current)
+                let decoder = SnapshotDecoder()
                 while !Task.isCancelled, self.epoch == current {
                     let message = try await socket.receive()
                     guard self.epoch == current, !Task.isCancelled else { return }
@@ -747,7 +748,9 @@ private struct ServerProtocolMetadata: Decodable {
                     }
                     guard bytes.count <= 2 * 1024 * 1024 else { throw GameNetworkError.invalidResponse }
                     self.lastReceived = Date()
-                    try self.receive(bytes)
+                    let packet = try await decoder.decodeForDelivery(bytes, previousWorld: self.lastWorld)
+                    guard self.epoch == current, !Task.isCancelled else { return }
+                    try self.deliver(packet)
                 }
             } catch {
                 guard self.epoch == current, !Task.isCancelled else { return }
@@ -949,6 +952,17 @@ private struct ServerProtocolMetadata: Decodable {
     }
 
     func receive(_ data: Data) throws {
+        try deliver(SnapshotDecoder.packet(data, previousWorld: lastWorld))
+    }
+
+    private func deliver(_ packet: SnapshotDecoder.Packet) throws {
+        if case .state(let state, let fixed) = packet {
+            lastWorld = fixed ? state.world : nil
+            if isInfinity, state.spectating { resumeContext?.target = state.following }
+            onEvent?(.state(state))
+            return
+        }
+        guard case .control(let data) = packet else { return }
         // JSON and model decoding failures are protocol errors, not transport
         // outages that an authenticated public session should retry forever.
         do { try receiveMessage(data) } catch let error as GameNetworkError { throw error } catch {
@@ -1047,12 +1061,6 @@ private struct ServerProtocolMetadata: Decodable {
             welcome = info
             if !isInfinity { resumeContext?.spectating = info.spectating }
             onEvent?(.welcome(info))
-        case "state":
-            let normalized = try SnapshotDecoder.normalized(data: data, previousWorld: lastWorld)
-            lastWorld = normalized.world
-            let state = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
-            if isInfinity, state.spectating { resumeContext?.target = state.following }
-            onEvent?(.state(state))
         case "room":
             let room = try JSONDecoder().decode(RoomInfo.self, from: data)
             if !isInfinity { resumeContext?.code = room.code }
@@ -1147,23 +1155,61 @@ private final class AccountRequestRedirectGuard: NSObject, URLSessionTaskDelegat
     }
 }
 
-/// Converts finite-maze packets to the shared native rendering model while
-/// retaining the server's reliable world update between periodic snapshots.
-enum SnapshotDecoder {
+/// Decode snapshots away from the main actor. The receive loop awaits each
+/// packet so reliable world updates still precede the snapshots that use them.
+actor SnapshotDecoder {
+    fileprivate enum Packet: Sendable {
+        case state(ArenaSnapshot, fixed: Bool)
+        case control(Data)
+    }
+
     static let colors = [
         "#d2f65a", "#ff9679", "#73cee4", "#c5a2ff", "#ffc46b", "#ff83bd", "#75f0cb", "#b7c6ee",
     ]
 
-    static func normalized(data: Data, previousWorld: Any?) throws -> (data: Data, world: Any?) {
-        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+    fileprivate func decodeForDelivery(_ data: Data, previousWorld: ArenaWorld?) throws -> Packet {
+        try Self.packet(data, previousWorld: previousWorld)
+    }
+
+    fileprivate static func packet(_ data: Data, previousWorld: ArenaWorld?) throws -> Packet {
+        do {
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let type = object["type"] as? String
+            else { throw GameNetworkError.invalidResponse }
+            guard type == "state" else { return .control(data) }
+            let fixed = object["phase"] != nil
+            return .state(
+                try snapshot(data, object: object, fixed: fixed, previousWorld: previousWorld), fixed: fixed)
+        } catch {
+            throw GameNetworkError.invalidResponse
+        }
+    }
+
+    static func snapshot(_ data: Data, previousWorld: ArenaWorld? = nil) throws -> ArenaSnapshot {
+        guard case .state(let snapshot, _) = try packet(data, previousWorld: previousWorld) else {
+            throw GameNetworkError.invalidResponse
+        }
+        return snapshot
+    }
+
+    private static func snapshot(
+        _ data: Data, object raw: [String: Any], fixed: Bool, previousWorld: ArenaWorld?
+    ) throws -> ArenaSnapshot {
+        var object = raw
+        guard
             let tanks = object["tanks"] as? [[String: Any]],
             let bullets = object["bullets"] as? [[String: Any]]
         else { throw GameNetworkError.invalidResponse }
-        let fixed = object["phase"] != nil
         if !fixed {
             guard object["leaderboard"] is [[String: Any]] else { throw GameNetworkError.invalidResponse }
-            object["pickups"] = object["pickups"] as? [[String: Any]] ?? []
-            return (try JSONSerialization.data(withJSONObject: object), nil)
+            // Infinity already uses the native model's field names and types.
+            // Decode the original bytes instead of serializing the whole packet.
+            if let pickups = object["pickups"], !(pickups is NSNull), !(pickups is [[String: Any]]) {
+                object["pickups"] = []
+                return try JSONDecoder().decode(
+                    ArenaSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
+            }
+            return try JSONDecoder().decode(ArenaSnapshot.self, from: data)
         }
         let scores = object["scores"] as? [Int] ?? []
         var mappedTanks: [[String: Any]] = tanks.map { raw in
@@ -1257,8 +1303,10 @@ enum SnapshotDecoder {
         object["players"] = mappedTanks.filter { !($0["bot"] as? Bool ?? false) }.count
         object["tankCount"] = mappedTanks.count
         object["pickups"] = object["pickups"] as? [[String: Any]] ?? []
-        let world = object["world"] as? [String: Any] ?? previousWorld
-        if let world { object["world"] = world }
-        return (try JSONSerialization.data(withJSONObject: object), world)
+        if previousWorld != nil, !(object["world"] is [String: Any]) { object["world"] = nil }
+        var snapshot = try JSONDecoder().decode(
+            ArenaSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
+        snapshot.world = snapshot.world ?? previousWorld
+        return snapshot
     }
 }

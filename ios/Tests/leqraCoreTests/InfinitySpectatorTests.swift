@@ -22,9 +22,7 @@ final class InfinitySpectatorTests: XCTestCase {
         var wire = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
         wire["phase"] = nil  // Infinity packets omit the fixed-arena discriminator.
-        let normalized = try SnapshotDecoder.normalized(
-            data: JSONSerialization.data(withJSONObject: wire), previousWorld: nil)
-        let decoded = try JSONDecoder().decode(ArenaSnapshot.self, from: normalized.data)
+        let decoded = try SnapshotDecoder.snapshot(JSONSerialization.data(withJSONObject: wire))
         XCTAssertTrue(decoded.spectating)
         XCTAssertEqual(decoded.following, 19)
         XCTAssertEqual(decoded.leaderboard.count, 18)

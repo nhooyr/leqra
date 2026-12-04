@@ -30,14 +30,12 @@ final class AmmoEpochProtocolTests: XCTestCase {
         ]
         XCTAssertTrue(rows.allSatisfy { $0.count == 12 })
         var object: [String: Any] = [
-            "phase": "playing", "tick": 2,
+            "type": "state", "phase": "playing", "tick": 2,
             "tanks": [["id": 0, "alive": true, "name": "PILOT", "power": "rapid", "ammoEpoch": tankEpoch]],
             "bullets": [["id": 9, "owner": 0, "ammoEpoch": 6]], "machineBullets": rows,
         ]
         object["machineAmmoEpochs"] = epochs
-        let result = try SnapshotDecoder.normalized(
-            data: JSONSerialization.data(withJSONObject: object), previousWorld: nil)
-        return try JSONDecoder().decode(ArenaSnapshot.self, from: result.data)
+        return try SnapshotDecoder.snapshot(JSONSerialization.data(withJSONObject: object))
     }
 
     func testCompactRapidTuplesStayTwelveWideWithOptionalParallelEpochs() throws {
@@ -56,15 +54,13 @@ final class AmmoEpochProtocolTests: XCTestCase {
         for retained: UInt64 in [0, 7, ArenaTank.maximumAmmoEpoch] {
             let fresh = ArenaTank.nextAmmoEpoch(retained)
             let object: [String: Any] = [
-                "phase": "playing", "tick": 2,
+                "type": "state", "phase": "playing", "tick": 2,
                 "tanks": [
                     ["id": 0, "alive": true, "power": "", "ammoEpoch": fresh, "grenadeEpoch": retained]
                 ],
                 "bullets": [["id": 9, "owner": 0, "kind": "grenade", "ammoEpoch": retained, "life": 1.8]],
             ]
-            let result = try SnapshotDecoder.normalized(
-                data: JSONSerialization.data(withJSONObject: object), previousWorld: nil)
-            let state = try JSONDecoder().decode(ArenaSnapshot.self, from: result.data)
+            let state = try SnapshotDecoder.snapshot(JSONSerialization.data(withJSONObject: object))
             let tank = try XCTUnwrap(state.tanks.first)
             XCTAssertEqual(tank.grenadeEpoch, retained)
             XCTAssertEqual(tank.grenades, 1)
