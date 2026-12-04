@@ -4,9 +4,6 @@ import leqraCore
 struct ContentView: View {
     @ObservedObject var session: GameSession
     @Environment(\.scenePhase) private var scenePhase
-    private var statusAtBottom: Bool {
-        NativePlatform.isDesktop
-    }
     private var statusInHeader: Bool {
         !NativePlatform.isDesktop && UIDevice.current.userInterfaceIdiom == .pad
     }
@@ -25,7 +22,7 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geometry in
             let landscape = geometry.size.width > geometry.size.height
-            let immersive = !statusAtBottom && session.screen == .playing
+            let immersive = !NativePlatform.isDesktop && session.screen == .playing
             let bottomInset = immersive ? geometry.safeAreaInsets.bottom : 0
             ZStack {
                 WebStyle.page.ignoresSafeArea()
@@ -102,7 +99,7 @@ struct ContentView: View {
             .allowsHitTesting(false)
             if let frame = session.showcaseFrame {
                 VStack(spacing: 0) {
-                    if !statusAtBottom && !statusInHeader {
+                    if !statusInHeader {
                         ArenaStatusBar(session: session, showcase: frame).allowsHitTesting(false)
                     }
                     NativeGameView(
@@ -116,10 +113,6 @@ struct ContentView: View {
                         inline: statusInHeader && width >= 600, availableWidth: width
                     )
                     .allowsHitTesting(false)
-                    if statusAtBottom {
-                        ArenaStatusBar(session: session, showcase: frame, atBottom: true)
-                            .allowsHitTesting(false)
-                    }
                 }.background(WebStyle.sunken)
             }
         }.padding(.top, landscape ? 5 : 9)
@@ -131,7 +124,7 @@ struct ContentView: View {
 
     private func readyRoom(landscape: Bool, bottomInset: CGFloat) -> some View {
         VStack(spacing: 0) {
-            if !statusAtBottom && !statusInHeader { ArenaStatusBar(session: session, preview: true) }
+            if !statusInHeader { ArenaStatusBar(session: session, preview: true) }
             ZStack(alignment: .topTrailing) {
                 NativeGameView(
                     scene: session.scene, highFrameRate: false, paused: true, infinity: true,
@@ -144,7 +137,6 @@ struct ContentView: View {
                     .padding(.bottom, bottomInset)
                 if session.showScores { ArenaStandings(session: session, preview: true).padding(10) }
             }.onAppear { session.preparePreview() }
-            if statusAtBottom { ArenaStatusBar(session: session, preview: true, atBottom: true) }
         }.background(WebStyle.sunken).clipShape(RoundedRectangle(cornerRadius: 9))
             .overlay(
                 RoundedRectangle(cornerRadius: 9).stroke(WebStyle.edge, lineWidth: 1).allowsHitTesting(false))
@@ -167,21 +159,19 @@ struct ContentView: View {
         let desktopPair = NativePlatform.isDesktop && !session.spectating && session.secondaryLocalID != nil
         let overlayHeight: CGFloat =
             !NativePlatform.isDesktop && !session.isInfinity && !landscape && !session.spectating ? 119 : 0
+        let loadouts = LocalPilotLoadouts(
+            session: session, landscape: landscape, tablet: statusInHeader, availableWidth: width
+        ).overlay(alignment: NativePlatform.isDesktop ? .top : .bottom) {
+            WebStyle.border.frame(height: 1).allowsHitTesting(false)
+        }
         return VStack(spacing: 0) {
-            if !statusAtBottom && !statusInHeader { ArenaStatusBar(session: session) }
+            if !statusInHeader { ArenaStatusBar(session: session) }
             if let objective = session.snapshot.objectives,
                 ["ctf", "koth", "survival"].contains(objective.mode)
             {
                 objectiveBar(objective)
             }
-            if canControl {
-                LocalPilotLoadouts(
-                    session: session, landscape: landscape, tablet: statusInHeader, availableWidth: width
-                )
-                .overlay(alignment: .bottom) {
-                    WebStyle.border.frame(height: 1).allowsHitTesting(false)
-                }
-            }
+            if canControl && !NativePlatform.isDesktop { loadouts }
             ZStack(alignment: .topTrailing) {
                 if split {
                     if landscape {
@@ -231,7 +221,7 @@ struct ContentView: View {
                     results.padding(.bottom, overlayHeight)
                 }
             }
-            if statusAtBottom { ArenaStatusBar(session: session, atBottom: true) }
+            if canControl && NativePlatform.isDesktop { loadouts }
         }.background(WebStyle.sunken).clipShape(RoundedRectangle(cornerRadius: 9))
             .overlay(
                 RoundedRectangle(cornerRadius: 9).stroke(

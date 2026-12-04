@@ -141,7 +141,6 @@ struct ArenaStatusBar: View {
     @ObservedObject var session: GameSession
     var preview = false
     var showcase: ShowcaseScene?
-    var atBottom = false
     var embedded = false
     var compact = false
     private var infinity: Bool {
@@ -178,7 +177,7 @@ struct ArenaStatusBar: View {
             .padding(.vertical, embedded ? 0 : 8)
             .frame(minHeight: embedded ? nil : preview || !infinity ? 52 : 39)
             .background(embedded ? Color.clear : WebStyle.surface)
-            .overlay(alignment: atBottom ? .top : .bottom) {
+            .overlay(alignment: .bottom) {
                 if !embedded { WebStyle.border.frame(height: 1).allowsHitTesting(false) }
             }
             .accessibilityElement(children: .contain)

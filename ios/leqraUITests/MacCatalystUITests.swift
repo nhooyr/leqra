@@ -287,37 +287,43 @@ final class MacCatalystUITests: XCTestCase {
     }
 
     @MainActor
-    func testDesktopStatusStaysBelowReadyRoomGameAndShowcase() {
-        func assertFooter(
-            _ app: XCUIApplication, content: String, status: String = "arenaStatusBar",
-            header: String = "gameHeader"
+    func testDesktopStatusAboveMazeAndLoadoutBelow() {
+        func assertLayout(
+            _ app: XCUIApplication, stage: String, status: String = "arenaStatusBar",
+            header: String = "gameHeader", showsLoadout: Bool = true
         ) {
-            let body = app.descendants(matching: .any)[content].firstMatch
-            let footer = app.descendants(matching: .any)[status].firstMatch
-            let top = app.descendants(matching: .any)[header].firstMatch
-            XCTAssertTrue(body.waitForExistence(timeout: 5))
-            XCTAssertTrue(footer.waitForExistence(timeout: 5))
+            let maze = app.descendants(matching: .any)[stage].firstMatch
+            let bar = app.descendants(matching: .any)[status].firstMatch
+            let toolbar = app.descendants(matching: .any)[header].firstMatch
+            XCTAssertTrue(maze.waitForExistence(timeout: 5))
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            XCTAssertTrue(toolbar.exists)
             XCTAssertEqual(app.descendants(matching: .any).matching(identifier: status).count, 1)
-            XCTAssertLessThanOrEqual(top.frame.maxY, body.frame.minY + 1)
-            XCTAssertGreaterThanOrEqual(footer.frame.minY, body.frame.maxY - 1)
-            XCTAssertLessThanOrEqual(footer.frame.maxY, app.windows.firstMatch.frame.maxY + 1)
+            XCTAssertLessThanOrEqual(toolbar.frame.maxY, bar.frame.minY + 1)
+            XCTAssertLessThanOrEqual(bar.frame.maxY, maze.frame.minY + 1)
+            if showsLoadout {
+                let loadout = app.descendants(matching: .any)["pilotLoadout"].firstMatch
+                XCTAssertTrue(loadout.exists)
+                XCTAssertGreaterThanOrEqual(loadout.frame.minY, maze.frame.maxY - 1)
+                XCTAssertLessThanOrEqual(loadout.frame.maxY, app.windows.firstMatch.frame.maxY + 1)
+            }
         }
         let ready = launch()
-        assertFooter(ready, content: "readyRoomScroll")
-        capture(ready, name: "Mac ready-room status footer")
+        assertLayout(ready, stage: "readyRoomStage", showsLoadout: false)
+        capture(ready, name: "Mac ready-room status header")
         ready.buttons.matching(NSPredicate(format: "label == 'Controls'")).firstMatch.click()
         let showcase = ready.buttons["openShowcase"]
         reveal(showcase, in: ready)
         showcase.click()
-        assertFooter(ready, content: "showcaseStage", status: "showcaseStatusBar", header: "showcaseHeader")
+        assertLayout(ready, stage: "showcaseStage", status: "showcaseStatusBar", header: "showcaseHeader")
         XCTAssertFalse(ready.descendants(matching: .any)["arenaStatusBar"].isHittable)
-        capture(ready, name: "Mac showcase status footer")
+        capture(ready, name: "Mac showcase status header")
         ready.terminate()
         for fixed in [true, false] {
             let app = launch(probe: true, fixed: fixed)
-            assertFooter(app, content: "arenaStage")
+            assertLayout(app, stage: "arenaStage")
             XCTAssertTrue(app.descendants(matching: .any)["gameScore"].exists)
-            capture(app, name: "Mac \(fixed ? "fixed" : "Infinity") status footer")
+            capture(app, name: "Mac \(fixed ? "fixed" : "Infinity") status header")
             app.terminate()
         }
     }

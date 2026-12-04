@@ -2,13 +2,14 @@
 
 ## v0.10.0 (Unreleased)
 
+- Place the arena status and leaderboard above the maze on desktop web and macOS, with pilot loadouts below the maze.
 - Keep the selected around-tank touch aim when pressing or dragging Fire on web, iOS, and Android, so the first shot and held fire stay on target.
 - Add a macOS app built from the shared iOS codebase, with resizable windows, desktop keyboard and mouse controls, and Mac App Store archive support.
 - Let Escape close the ready-room leaderboard on macOS and clarify the separate P1/P2 keyboard layouts.
 - Fix Keychain access in local macOS builds so saving an account key no longer blocks play.
 - Keep native pause-menu borders and actions visible in short windows. Add round-result borders and remove extra macOS styling around the header buttons and version badge.
 - Aim the turret independently with the mouse while driving and turning with the keyboard on web, iOS, Android, and macOS.
-- Align tablet game status in one top row beside the brand and controls, with compact pilot loadouts. Keep desktop status at the bottom and phone status below the top header.
+- Align tablet game status in one top row beside the brand and controls, with compact pilot loadouts. Keep phone status below the top header.
 - Fill the web start-menu maze preview to the bottom on desktop instead of reserving blank space for its hidden loadout.
 - Center fitting iOS and macOS start menus while keeping expanded menus scrollable, and use the blue iOS-style Public Infinity switch on macOS.
 - Extend iOS and Android gameplay mazes to the bottom edge with rounded corners and touch controls clear of system navigation. Keep start-menu mazes framed and refresh their previews after resizing.
