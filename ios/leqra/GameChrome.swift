@@ -328,6 +328,7 @@ struct PilotLoadoutView: View {
     var showcase: ShowcaseScene?
     var inline = false
     var availableWidth: CGFloat = 0
+    private var stableRows: Bool { NativePlatform.isDesktop && showcase == nil }
     private var showcasePilot: ArenaTank? {
         showcase.flatMap { frame in frame.snapshot.tanks.first { $0.id == frame.localID } }
     }
@@ -345,34 +346,35 @@ struct PilotLoadoutView: View {
         showcasePilot?.colorIndex ?? (seat == 1 ? session.secondaryPaint : session.colorIndex)
     }
     var body: some View {
+        let readout = readout
         Group {
             if seat == 0 && session.localTank == nil && showcase == nil {
                 Text("SPECTATING").font(WebStyle.mono()).foregroundStyle(WebStyle.soft).frame(
                     maxWidth: .infinity, alignment: .leading)
             } else if inline {
                 HStack(spacing: 12) {
-                    identity.frame(width: min(180, availableWidth * 0.25), alignment: .leading)
-                    ammo.fixedSize(horizontal: true, vertical: false)
-                    weapon.frame(maxWidth: .infinity, alignment: .leading)
-                    readiness.frame(width: min(160, availableWidth * 0.23), alignment: .leading)
+                    identity(readout).frame(width: min(180, availableWidth * 0.25), alignment: .leading)
+                    ammo(readout).fixedSize(horizontal: true, vertical: false)
+                    weapon(readout).frame(maxWidth: .infinity, alignment: .leading)
+                    readiness(readout).frame(width: min(160, availableWidth * 0.23), alignment: .leading)
                 }
             } else if compact && !paired {
                 HStack(spacing: 12) {
-                    identity.frame(maxWidth: 190, alignment: .leading)
+                    identity(readout).frame(maxWidth: 190, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
-                        ammo
-                        weapon
-                        readiness
+                        ammo(readout)
+                        weapon(readout)
+                        readiness(readout)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 5) {
-                    identity
+                    identity(readout)
                     HStack(alignment: .top, spacing: 10) {
-                        ammo.fixedSize(horizontal: true, vertical: false)
-                        weapon.frame(maxWidth: .infinity, alignment: .leading)
+                        ammo(readout).fixedSize(horizontal: true, vertical: false)
+                        weapon(readout).frame(maxWidth: .infinity, alignment: .leading)
                     }.frame(minHeight: 30)
-                    readiness
+                    readiness(readout)
                 }
             }
         }.padding(.horizontal, 13).padding(.vertical, inline ? 7 : compact ? 5 : 8)
@@ -386,7 +388,7 @@ struct PilotLoadoutView: View {
                 if topBorder { WebStyle.border.frame(height: 1).allowsHitTesting(false) }
             }
     }
-    private var identity: some View {
+    private func identity(_ readout: PilotReadout) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(pilotIdentity).font(
                 compact && !inline ? .system(size: 11, weight: .bold) : WebStyle.mono(11, weight: .bold)
@@ -398,7 +400,7 @@ struct PilotLoadoutView: View {
             }
         }
     }
-    private var ammo: some View {
+    private func ammo(_ readout: PilotReadout) -> some View {
         HStack(spacing: 8) {
             if readout.unlimited {
                 Text("∞").font(WebStyle.mono(19)).foregroundStyle(WebStyle.accent)
@@ -424,28 +426,43 @@ struct PilotLoadoutView: View {
                     }
                 }.accessibilityLabel("\(readout.available) of \(readout.capacity) ammunition slots")
             }
-        }.frame(minHeight: 15).accessibilityIdentifier(seat == 1 ? "pilotAmmoP2" : "pilotAmmo")
+        }.frame(minHeight: 15)
+            .frame(height: stableRows ? 24 : nil)
+            .accessibilityIdentifier(seat == 1 ? "pilotAmmoP2" : "pilotAmmo")
     }
-    private var weapon: some View {
+    private func weapon(_ readout: PilotReadout) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            if !readout.weapon.isEmpty {
-                Text(readout.weapon).font(WebStyle.mono()).foregroundStyle(WebStyle.accent).fixedSize(
-                    horizontal: false, vertical: true)
-            }
-            if !readout.buffs.isEmpty {
-                Text(readout.buffs).font(WebStyle.mono()).foregroundStyle(Color(hex: "#75f0cb")).fixedSize(
-                    horizontal: false, vertical: true)
+            if stableRows {
+                // Keep the SpriteKit viewport the same height when a weapon
+                // or buff appears, expires, or disappears on death.
+                Text(readout.weapon).font(WebStyle.mono()).foregroundStyle(WebStyle.accent)
+                    .lineLimit(1).frame(height: 14)
+                    .accessibilityHidden(readout.weapon.isEmpty)
+                Text(readout.buffs).font(WebStyle.mono()).foregroundStyle(Color(hex: "#75f0cb"))
+                    .lineLimit(1).frame(height: 14)
+                    .accessibilityHidden(readout.buffs.isEmpty)
+            } else {
+                if !readout.weapon.isEmpty {
+                    Text(readout.weapon).font(WebStyle.mono()).foregroundStyle(WebStyle.accent).fixedSize(
+                        horizontal: false, vertical: true)
+                }
+                if !readout.buffs.isEmpty {
+                    Text(readout.buffs).font(WebStyle.mono()).foregroundStyle(Color(hex: "#75f0cb"))
+                        .fixedSize(
+                            horizontal: false, vertical: true)
+                }
             }
         }.accessibilityIdentifier(seat == 1 ? "pilotWeaponP2" : "pilotWeapon")
     }
-    private var readiness: some View {
+    private func readiness(_ readout: PilotReadout) -> some View {
         HStack(spacing: 8) {
             Text(readout.readiness).font(WebStyle.mono()).foregroundStyle(WebStyle.soft).fixedSize(
-                horizontal: false, vertical: true)
+                horizontal: stableRows, vertical: true)
             GeometryReader { geometry in
                 WebStyle.paint(paint).frame(width: geometry.size.width * readout.progress)
             }.frame(maxWidth: compact ? 100 : .infinity).frame(height: 3).background(WebStyle.hover)
-        }.accessibilityIdentifier(seat == 1 ? "pilotReadinessP2" : "pilotReadiness")
+        }.frame(height: stableRows ? 14 : nil)
+            .accessibilityIdentifier(seat == 1 ? "pilotReadinessP2" : "pilotReadiness")
     }
 }
 

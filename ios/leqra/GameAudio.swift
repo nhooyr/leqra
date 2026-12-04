@@ -50,8 +50,8 @@ final class GameAudio {
     private var starmanRequested = false
     private var interruptionObserver: NSObjectProtocol?
     private var configurationObserver: NSObjectProtocol?
-    private let pickupHaptic = UIImpactFeedbackGenerator(style: .light)
-    private let hitHaptic = UIImpactFeedbackGenerator(style: .medium)
+    private let pickupHaptic = NativePlatform.isDesktop ? nil : UIImpactFeedbackGenerator(style: .light)
+    private let hitHaptic = NativePlatform.isDesktop ? nil : UIImpactFeedbackGenerator(style: .medium)
     private nonisolated static let sessionQueue = DispatchQueue(
         label: "com.leqra.audio-session", qos: .userInitiated)
 
@@ -301,13 +301,13 @@ final class GameAudio {
             snapshot: snapshot, localID: localID, secondaryLocalID: secondaryLocalID,
             gameplayActive: gameplayActive)
         guard enabled, volume > 0, active, engine?.isRunning == true else { return }
-        if justDied, now - lastHaptic >= 0.1 {
+        if let hitHaptic, justDied, now - lastHaptic >= 0.1 {
             hitHaptic.impactOccurred(intensity: 0.55)
             lastHaptic = now
         }
         for request in requests {
             play(request.cue, local: request.local)
-            if request.cue == .pickup, request.local, now - lastHaptic >= 0.1 {
+            if let pickupHaptic, request.cue == .pickup, request.local, now - lastHaptic >= 0.1 {
                 pickupHaptic.impactOccurred(intensity: 0.35)
                 lastHaptic = now
             }

@@ -2802,10 +2802,11 @@ final class GameSession: ObservableObject {
         case .state(let snapshot):
             guard arena == arenaActive else { return }
             if arena, spectating {
-                followingID = snapshot.following ?? 0
-                localID = -1
-                localTank = nil
-                score = 0
+                let followed = snapshot.following ?? 0
+                if followingID != followed { followingID = followed }
+                if localID != -1 { localID = -1 }
+                if localTank != nil { localTank = nil }
+                if score != 0 { score = 0 }
                 spectatorRecoveryPending = false
             }
             if arena {
@@ -2873,9 +2874,11 @@ final class GameSession: ObservableObject {
                 if recoveredPaused { setPaused(true) }
             }
             if status == "Waiting for server…" { status = onlineTitle }
-            screen = .playing
+            if screen != .playing { screen = .playing }
             applyAudioSetting()
-            UIApplication.shared.isIdleTimerDisabled = !paused
+            if UIApplication.shared.isIdleTimerDisabled == paused {
+                UIApplication.shared.isIdleTimerDisabled = !paused
+            }
         case .latency(let milliseconds):
             if arena == arenaActive { latency = Int(milliseconds.rounded()) }
         case .error(let message):
@@ -3154,7 +3157,7 @@ final class GameSession: ObservableObject {
                 now: ProcessInfo.processInfo.systemUptime,
                 sendSecondary: { [weak self] packet in self?.sendPlayerInput(packet, secondary: true) },
                 send: { [weak self] packet in self?.sendPlayerInput(packet) })
-            if timeline.stale { status = "Waiting for server…" }
+            if timeline.stale, status != "Waiting for server…" { status = "Waiting for server…" }
         }
         if directAimProbe { snapshot?.world = world }
         if deathNoticeProbe, var fixture = snapshot {
@@ -3185,7 +3188,7 @@ final class GameSession: ObservableObject {
             weaponsLiveRemaining = 0.8
         }
         if snapshot.phase != "playing" {
-            weaponsLive = false
+            if weaponsLive { weaponsLive = false }
             weaponsLiveRemaining = 0
         }
         previousPresentedPhase = snapshot.phase

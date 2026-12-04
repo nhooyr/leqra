@@ -2,6 +2,8 @@
 
 ## v0.10.0 (Unreleased)
 
+- Keep the Mac maze viewport steady through deaths, respawns, and loadout changes, and reuse tank label textures between frames.
+- Reduce macOS frame stalls from maze texture uploads and online updates.
 - Place the arena status and leaderboard above the maze on desktop web and macOS, with pilot loadouts below the maze.
 - Keep the selected around-tank touch aim when pressing or dragging Fire on web, iOS, and Android, so the first shot and held fire stay on target.
 - Add a macOS app built from the shared iOS codebase, with resizable windows, desktop keyboard and mouse controls, and Mac App Store archive support.

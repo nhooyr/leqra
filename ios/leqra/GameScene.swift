@@ -154,8 +154,8 @@ final class GameScene: SKScene {
     private var mapRequest = 0
     private var mapRasterTask: Task<Void, Never>?
     private var rasterizedMap: RasterizedMap?
-    private var preloadingMap: (texture: SKTexture, raster: RasterizedMap)?
-    private var preparedMap: (texture: SKTexture, raster: RasterizedMap)?
+    private var preloadingMap: (texture: SKTexture, region: CGRect)?
+    private var preparedMap: (texture: SKTexture, region: CGRect)?
     private var fixedWallCount = -1
     private var fixedWorld: ArenaWorld?
     private var fixedGeometry: InfiniteMaze?
@@ -171,7 +171,7 @@ final class GameScene: SKScene {
     private var combatTextures: [SKTexture] = []
     private var tankTextures: [SKTexture] = []
     private var combatRendererPrepared = false
-    private let impact = UIImpactFeedbackGenerator(style: .light)
+    private let impact = NativePlatform.isDesktop ? nil : UIImpactFeedbackGenerator(style: .light)
 
     override init(size: CGSize) {
         super.init(size: size)
@@ -405,7 +405,8 @@ final class GameScene: SKScene {
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
-        if previewFrame == nil { cachedRegion = nil }
+        // Map textures are in world coordinates. updateMap checks whether
+        // the current texture still covers the viewport after a resize.
         layoutControls()
         redrawStaticContent()
     }
@@ -415,7 +416,7 @@ final class GameScene: SKScene {
         showsTouchControls: Bool = true, controlBottomInset: CGFloat = 0
     ) {
         let mode: LayoutMode = infinity ? .infinity : .fixed
-        let reusePreviewMap = previewFrame != nil && layoutMode == mode
+        let changedMode = layoutMode != mode
         guard
             layoutMode != mode || self.landscape != landscape
                 || self.spectating != spectating || self.showsTouchControls != showsTouchControls
@@ -428,7 +429,7 @@ final class GameScene: SKScene {
         self.controlBottomInset = controlBottomInset
         controls.isHidden = spectating || !showsTouchControls
         if spectating { resetControls() }
-        if !reusePreviewMap { cachedRegion = nil }
+        if changedMode { cachedRegion = nil }
         layoutControls()
         redrawStaticContent()
     }
@@ -436,6 +437,7 @@ final class GameScene: SKScene {
     func configureReadiness(label: String, progress: Double, locked: Bool) {
         fireTitle = label
         fireProgress = min(1, max(0, progress))
+        guard !controls.isHidden else { return }
         let detonate = label == "BOOM"
         let color = UIColor(hex: detonate ? 0xffc46b : 0x40d5ff)
         fireButton.strokeColor = color.withAlphaComponent(0.63)
@@ -756,7 +758,7 @@ final class GameScene: SKScene {
                 hasCamera = true
             }
             if focus.id == localID {
-                if focus.hp == 0 && lastLocalHP > 0 { impact.impactOccurred(intensity: 0.7) }
+                if focus.hp == 0 && lastLocalHP > 0 { impact?.impactOccurred(intensity: 0.7) }
                 lastLocalHP = focus.hp
                 lastLocalSpawn = focus.spawnSerial
             }
@@ -922,18 +924,21 @@ final class GameScene: SKScene {
             width: worldViewport.width / zoom, height: worldViewport.height / zoom)
     }
 
-    private func redrawWalls(_ items: [MazeWall], in region: CGRect) {
+    private func redrawWalls(_ items: [MazeWall], in region: CGRect) -> Bool {
+        guard let bitmap = MapRasterizer.render(walls: items, region: region, fixed: layoutMode == .fixed)
+        else { return false }
         if profilesRendering { frameMapRebuilds += 1 }
-        mapImage.texture = NativeArt.map(walls: items, region: region, fixed: layoutMode == .fixed)
+        mapImage.texture = bitmap.texture()
         mapImage.size = region.size
         mapImage.position = CGPoint(x: region.midX, y: -region.midY)
+        return true
     }
 
     private func updateMap(maze: InfiniteMaze?, fixedWalls: [MazeWall], visible: CGRect) {
         if cachedRegion == nil || fixedWalls.count != fixedWallCount
             || layoutMode == .infinity && !cachedRegion!.contains(visible)
         {
-            // A fresh world, rotation, or teleport needs immediate coverage.
+            // A fresh world or an uncovered viewport needs immediate coverage.
             // Bootstrap only the visible area plus a short safety margin;
             // scrolling replacements are larger and never rasterize on main.
             cancelMapPrefetch()
@@ -943,26 +948,27 @@ final class GameScene: SKScene {
                 : visible.insetBy(dx: -96, dy: -96)
             let items =
                 maze?.walls(x0: region.minX, y0: region.minY, x1: region.maxX, y1: region.maxY) ?? fixedWalls
-            redrawWalls(items, in: region)
+            guard redrawWalls(items, in: region) else { return }
             cachedRegion = region
             fixedWallCount = fixedWalls.count
         }
-        if let ready = preparedMap, ready.raster.request == mapRequest {
-            let began = CACurrentMediaTime()
-            mapImage.texture = ready.texture
-            mapImage.size = ready.raster.region.size
-            mapImage.position = CGPoint(x: ready.raster.region.midX, y: -ready.raster.region.midY)
-            cachedRegion = ready.raster.region
+        if let ready = preparedMap {
             preparedMap = nil
             mapRasterTask = nil
-            if profilesRendering { frameMapInstallSeconds += CACurrentMediaTime() - began }
+            if ready.region.contains(visible) {
+                let began = CACurrentMediaTime()
+                mapImage.texture = ready.texture
+                mapImage.size = ready.region.size
+                mapImage.position = CGPoint(x: ready.region.midX, y: -ready.region.midY)
+                cachedRegion = ready.region
+                if profilesRendering { frameMapInstallSeconds += CACurrentMediaTime() - began }
+            }
         }
         if let raster = rasterizedMap, raster.request == mapRequest {
             rasterizedMap = nil
             let began = CACurrentMediaTime()
-            let texture = SKTexture(image: raster.image)
-            texture.filteringMode = .linear
-            preloadingMap = (texture, raster)
+            let texture = raster.bitmap.texture()
+            preloadingMap = (texture, raster.region)
             if profilesRendering {
                 frameMapRasterSeconds = raster.seconds
                 frameMapInstallSeconds += CACurrentMediaTime() - began
@@ -972,8 +978,7 @@ final class GameScene: SKScene {
             let request = raster.request
             texture.preload { [weak self] in
                 Task { @MainActor [weak self] in
-                    guard let self, self.mapRequest == request, let ready = self.preloadingMap,
-                        ready.raster.request == request
+                    guard let self, self.mapRequest == request, let ready = self.preloadingMap
                     else { return }
                     self.preparedMap = ready
                     self.preloadingMap = nil
@@ -987,15 +992,22 @@ final class GameScene: SKScene {
         let items = maze.walls(x0: next.minX, y0: next.minY, x1: next.maxX, y1: next.maxY)
         let request = mapRequest
         if profilesRendering { frameMapRebuilds += 1 }
-        let work = Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: .userInitiated) { () -> RasterizedMap? in
+            guard !Task.isCancelled else { return nil }
             let began = CACurrentMediaTime()
-            let image = MapRasterizer.image(walls: items, region: next, fixed: false)
+            guard let bitmap = MapRasterizer.render(walls: items, region: next, fixed: false)
+            else { return nil }
             return RasterizedMap(
-                image: image, region: next, request: request, seconds: CACurrentMediaTime() - began)
+                bitmap: bitmap, region: next, request: request, seconds: CACurrentMediaTime() - began)
         }
         mapRasterTask = Task { @MainActor [weak self] in
-            let result = await work.value
-            guard !Task.isCancelled, let self, self.mapRequest == result.request else { return }
+            let result = await withTaskCancellationHandler {
+                await work.value
+            } onCancel: {
+                work.cancel()
+            }
+            guard !Task.isCancelled, let self, self.mapRequest == request else { return }
+            if result == nil { self.mapRasterTask = nil }
             self.rasterizedMap = result
         }
     }
@@ -1017,7 +1029,19 @@ final class GameScene: SKScene {
             if let node = tanks.removeValue(forKey: id) { recycleTank(node) }
         }
         var labels: [ScreenLabelLayout.Label] = []
+        // Shield rings and power badges extend beyond the tank body. Leave
+        // room for them to enter the viewport before updating a culled tank.
+        let drawBounds = visible.insetBy(dx: -120, dy: -120)
+        let cull = layoutMode == .infinity && frozenShowcase == nil
         for tank in items {
+            let point = CGPoint(x: tank.x, y: tank.y)
+            if cull, !drawBounds.contains(point) {
+                if let node = tanks[tank.id] {
+                    node.isHidden = true
+                    node.identity.isHidden = true
+                }
+                continue
+            }
             let node: TankNode
             if let existing = tanks[tank.id] {
                 node = existing
@@ -1046,7 +1070,7 @@ final class GameScene: SKScene {
                 y: world.position.y - CGFloat(tank.y) * zoom)
             node.identity.isHidden =
                 !showsTankIdentities || (tank.hp <= 0 && frozenShowcase == nil)
-                || !visible.contains(CGPoint(x: tank.x, y: tank.y))
+                || !visible.contains(point)
             let halfWidth = node.identityWidth / 2
             node.identity.position = CGPoint(
                 x: min(max(screen.x, halfWidth + 5), max(halfWidth + 5, size.width - halfWidth - 5)),
@@ -1365,7 +1389,7 @@ final class GameScene: SKScene {
                 fireTouch = touch
                 updateFireAim(location)
                 setFireSource(.touch, down: true)
-                impact.prepare()
+                impact?.prepare()
             }
         }
     }
@@ -1481,6 +1505,14 @@ final class GameScene: SKScene {
 
 @MainActor
 private final class TankNode: SKNode {
+    private struct IdentityStyle: Equatable {
+        let name: String
+        let bot: Bool
+        let seat: Int?
+        let warning: String?
+    }
+
+    private static let remoteProtectionColor = UIColor(hex: 0xd8e9c5)
     let identity = SKNode()
     private let identityBackground = SKShapeNode()
     private let nameLabel = SKLabelNode(fontNamed: "Menlo-Regular")
@@ -1496,14 +1528,13 @@ private final class TankNode: SKNode {
     private var shieldRings: [SKShapeNode] = []
     private var starRings: [SKShapeNode] = []
     private var badges: [String: PowerBadgeNode] = [:]
-    private var currentText = ""
-    private var currentWarning: String?
-    private var textureKey = ""
+    private var identityStyle: IdentityStyle?
+    private var colorIndex: Int?
+    private var treadPhase: Int?
     private var previousSpeed = -1
     private var protectionRadius: CGFloat = -1
     private var fontSize: CGFloat = 0
     var identityFontSize: CGFloat { fontSize }
-    private(set) var paint = Palette.accent
     private(set) var identityWidth: CGFloat = 120
     private(set) var identityHeight: CGFloat = 20
     var barrelOffset: CGFloat { -hypot(barrel.position.x, barrel.position.y) }
@@ -1529,6 +1560,7 @@ private final class TankNode: SKNode {
             ring.lineWidth = 1.6
             addChild(ring)
         }
+        protectionRing.alpha = 0.55
         let halo = CGPath(ellipseIn: CGRect(x: -23, y: -23, width: 46, height: 46), transform: nil)
         localRing.path = halo.copy(dashingWithPhase: 0, lengths: [3, 6])
         localRing.lineWidth = 1
@@ -1583,20 +1615,29 @@ private final class TankNode: SKNode {
     ) {
         let local = localSeat != nil
         isHidden = infinity && tank.hp <= 0 && !showWreck
-        paint = Palette.tank(tank.colorIndex)
+        // SpriteKit rebuilds a label's backing texture after font changes.
+        let colorChanged = colorIndex != tank.colorIndex
+        if colorChanged {
+            colorIndex = tank.colorIndex
+            let paint = Palette.tank(tank.colorIndex)
+            nameLabel.fontColor = paint
+            localRing.strokeColor = paint.withAlphaComponent(0.2)
+            barrel.texture = NativeArt.barrel(color: tank.colorIndex)
+            turret.texture = NativeArt.turret(color: tank.colorIndex)
+        }
+        if colorChanged || local != (identityStyle?.seat != nil) {
+            protectionRing.strokeColor = local ? Palette.tank(tank.colorIndex) : Self.remoteProtectionColor
+        }
         hull.zRotation = -tank.movementAngle
         let turretRotation = -(tank.angle - tank.movementAngle)
         barrel.zRotation = turretRotation
         turret.zRotation = turretRotation
         hull.alpha = tank.hp <= 0 ? 0.6 : tank.ghostTime > 0 ? (tank.starmanTime > 0 ? 0.84 : 0.58) : 1
-        let phase = ((Int(floor(tank.track / 2)) % 4) + 4) % 4
-        let nextKey = "\(tank.colorIndex):\(phase):\(tank.hp > 0)"
-        if textureKey != nextKey {
-            textureKey = nextKey
+        let phase: Int? = tank.hp > 0 ? ((Int(floor(tank.track / 2)) % 4) + 4) % 4 : nil
+        if colorChanged || treadPhase != phase {
+            treadPhase = phase
             body.texture =
-                tank.hp > 0 ? NativeArt.hull(color: tank.colorIndex, phase: phase) : NativeArt.wreck()
-            barrel.texture = NativeArt.barrel(color: tank.colorIndex)
-            turret.texture = NativeArt.turret(color: tank.colorIndex)
+                phase.map { NativeArt.hull(color: tank.colorIndex, phase: $0) } ?? NativeArt.wreck()
         }
         barrel.isHidden = tank.hp <= 0 || retraction >= 21
         turret.isHidden = tank.hp <= 0
@@ -1612,10 +1653,7 @@ private final class TankNode: SKNode {
                     x: -protectionRadius, y: -protectionRadius, width: protectionRadius * 2,
                     height: protectionRadius * 2), transform: nil)
         }
-        protectionRing.strokeColor = local ? paint : UIColor(hex: 0xd8e9c5)
-        protectionRing.alpha = 0.55
         localRing.isHidden = !local || tank.hp <= 0 || tank.invulnerable > 0 || shields > 0
-        localRing.strokeColor = paint.withAlphaComponent(0.2)
         ghostRing.isHidden = infinity || tank.ghostTime <= 0 || tank.hp <= 0
         ghostRing.zRotation = hull.zRotation
         for ring in starRings { ring.isHidden = tank.starmanTime <= 0 || tank.hp <= 0 }
@@ -1633,19 +1671,16 @@ private final class TankNode: SKNode {
             }
             speedLines.path = path
         }
-        let displayName = CallsignPolicy.displayName(tank.name, bot: tank.bot)
-        let text = displayName + (localSeat.map { " (P\($0))" } ?? "")
         let warning = tank.botWarning
-        nameLabel.fontColor = paint
+        let style = IdentityStyle(name: tank.name, bot: tank.bot, seat: localSeat, warning: warning)
         let size = CGFloat(ArenaTypography.labelSize(zoom: Double(zoom), infinity: infinity))
-        if currentText != text || currentWarning != warning || abs(fontSize - size) > 0.01 {
-            currentText = text
-            currentWarning = warning
+        if identityStyle != style || abs(fontSize - size) > 0.01 {
+            identityStyle = style
             fontSize = size
             nameLabel.fontName = local ? "Menlo-Bold" : "Menlo-Regular"
             nameLabel.fontSize = size
-            nameLabel.fontColor = paint
-            nameLabel.text = text
+            let displayName = CallsignPolicy.displayName(tank.name, bot: tank.bot)
+            nameLabel.text = displayName + (localSeat.map { " (P\($0))" } ?? "")
             warningLabel.text = warning
             warningLabel.isHidden = warning == nil
             warningLabel.position.y = nameLabel.frame.maxY + 3
@@ -2515,67 +2550,91 @@ private enum NativeArt {
         }
     }
 
-    static func map(walls: [MazeWall], region: CGRect, fixed: Bool) -> SKTexture {
-        let texture = SKTexture(image: MapRasterizer.image(walls: walls, region: region, fixed: fixed))
+}
+
+private struct MapBitmap: Sendable {
+    let pixels: Data
+    let size: CGSize
+
+    @MainActor func texture() -> SKTexture {
+        let texture = SKTexture(data: pixels, size: size, flipped: false)
         texture.filteringMode = .linear
         return texture
     }
 }
 
-/// The immutable UIImage is drawn entirely on the worker, then handed once to
-/// the main actor. SpriteKit textures and scene graph mutations stay on main.
-private struct RasterizedMap: @unchecked Sendable {
-    let image: UIImage
+private struct RasterizedMap: Sendable {
+    let bitmap: MapBitmap
     let region: CGRect
     let request: Int
     let seconds: Double
 }
 
 private enum MapRasterizer {
-    static func image(walls: [MazeWall], region: CGRect, fixed: Bool) -> UIImage {
+    private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let background = UIColor(hex: 0x151f25).cgColor
+    private static let tiles = [UIColor(hex: 0x172128).cgColor, UIColor(hex: 0x182229).cgColor]
+    private static let tileBorder = UIColor(hex: 0xd9e6e8).withAlphaComponent(0.035).cgColor
+    private static let rivets = UIColor(hex: 0xa5b9b4).withAlphaComponent(0.137).cgColor
+    private static let tileMark = UIColor(hex: 0xc8d9cd).withAlphaComponent(0.051).cgColor
+    private static let wallShadow = UIColor(hex: 0x080e13).cgColor
+    private static let wallFace = UIColor(hex: 0x35434b).cgColor
+    private static let wallEdge = UIColor(hex: 0x667773).cgColor
+
+    static func render(walls: [MazeWall], region: CGRect, fixed: Bool) -> MapBitmap? {
         let ratio: CGFloat = fixed ? min(1.5, sqrt(5_000_000 / max(1, region.width * region.height))) : 1
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = ratio
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: region.size, format: format).image { result in
-            let context = result.cgContext
+        let width = max(1, Int(ceil(region.width * ratio)))
+        let height = max(1, Int(ceil(region.height * ratio)))
+        let rowBytes = width * 4
+        var pixels = Data(count: rowBytes * height)
+        let drawn = pixels.withUnsafeMutableBytes { bytes in
+            // Draw premultiplied RGBA8 in the row order SpriteKit consumes.
+            // The texture can copy these pixels directly during the scene update.
+            guard
+                let context = CGContext(
+                    data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: rowBytes, space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return false }
+            context.setFillColor(background)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.scaleBy(x: ratio, y: ratio)
             context.translateBy(x: -region.minX, y: -region.minY)
-            context.setFillColor(UIColor(hex: 0x151f25).cgColor)
-            context.fill(region)
             let firstX = Int(floor(region.minX / 84))
             let lastX = Int(ceil(region.maxX / 84))
             let firstY = Int(floor(region.minY / 84))
             let lastY = Int(ceil(region.maxY / 84))
+            context.setStrokeColor(tileBorder)
+            context.setLineWidth(1)
             for row in firstY..<max(firstY + 1, lastY) {
                 for col in firstX..<max(firstX + 1, lastX) {
                     let x = CGFloat(col) * 84
                     let y = CGFloat(row) * 84
-                    context.setFillColor(UIColor(hex: (col + row) % 2 == 0 ? 0x172128 : 0x182229).cgColor)
+                    context.setFillColor(tiles[(col + row) & 1])
                     context.fill(CGRect(x: x + 4, y: y + 4, width: 76, height: 76))
-                    context.setStrokeColor(UIColor(hex: 0xd9e6e8).withAlphaComponent(0.035).cgColor)
-                    context.setLineWidth(1)
                     context.stroke(CGRect(x: x + 10, y: y + 10, width: 64, height: 64))
-                    context.setFillColor(UIColor(hex: 0xa5b9b4).withAlphaComponent(0.137).cgColor)
+                    context.setFillColor(rivets)
                     for dx in [19.0, 65] {
                         for dy in [19.0, 65] {
                             context.fill(CGRect(x: x + dx, y: y + dy, width: 1.5, height: 1.5))
                         }
                     }
-                    context.setFillColor(UIColor(hex: 0xc8d9cd).withAlphaComponent(0.051).cgColor)
+                    context.setFillColor(tileMark)
                     context.fill(CGRect(x: x + 40, y: y + 41.5, width: 4, height: 1))
                     context.fill(CGRect(x: x + 41.5, y: y + 40, width: 1, height: 4))
                 }
             }
             for wall in walls {
-                context.setFillColor(UIColor(hex: 0x080e13).cgColor)
+                context.setFillColor(wallShadow)
                 context.fill(CGRect(x: wall.x + 1, y: wall.y + 4, width: wall.w, height: wall.h + 2))
                 context.addPath(
                     CGPath(
                         roundedRect: CGRect(x: wall.x, y: wall.y, width: wall.w, height: wall.h),
                         cornerWidth: 2, cornerHeight: 2, transform: nil))
-                context.setFillColor(UIColor(hex: 0x35434b).cgColor)
+                context.setFillColor(wallFace)
                 context.fillPath()
-                context.setFillColor(UIColor(hex: 0x667773).cgColor)
+                context.setFillColor(wallEdge)
                 context.fill(
                     wall.axis == "h"
                         ? CGRect(x: wall.x + 1, y: wall.y + 0.8, width: wall.w - 2, height: 1.2)
@@ -2597,7 +2656,10 @@ private enum MapRasterizer {
                 context.setStrokeColor(UIColor(hex: 0x829285).cgColor)
                 context.stroke(region.insetBy(dx: 1, dy: 1))
             }
+            return true
         }
+        guard drawn else { return nil }
+        return MapBitmap(pixels: pixels, size: CGSize(width: width, height: height))
     }
 }
 

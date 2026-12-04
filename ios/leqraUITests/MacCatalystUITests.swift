@@ -329,6 +329,29 @@ final class MacCatalystUITests: XCTestCase {
     }
 
     @MainActor
+    func testLoadoutChangesKeepArenaSizeStable() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-serverURL", "http://127.0.0.1:1", "--public-session-test-namespace",
+            "mac-loadout-" + UUID().uuidString, "--native-performance-probe", "--probe-event-matrix",
+            "--probe-seconds", "60", "--probe-audio-off",
+        ]
+        app.launch()
+        defer { app.terminate() }
+
+        let arena = app.descendants(matching: .any)["arenaStage"].firstMatch
+        XCTAssertTrue(arena.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["STANDARD"].waitForExistence(timeout: 10))
+        let height = arena.frame.height
+        XCTAssertGreaterThan(height, 0)
+
+        for label in ["FIRE LEFT 3.0 / 3s", "STANDARD, ∞ AMMO", "RESPAWN 0.0s"] {
+            XCTAssertTrue(app.staticTexts[label].waitForExistence(timeout: 10), label)
+            XCTAssertEqual(arena.frame.height, height, accuracy: 0.5, label)
+        }
+    }
+
+    @MainActor
     func testPauseCardKeepsItsBorderAndActionsInsideAShortWindow() {
         let app = launch(probe: true, fixed: true)
         defer { app.terminate() }
