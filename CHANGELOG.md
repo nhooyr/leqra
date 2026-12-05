@@ -2,7 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
-- Fit the Phone maze above the joystick and Fire button in portrait.
+- Center fixed mazes above the touch controls in portrait and landscape on mobile, with the arena border fully visible around the controls.
 - Confirm before discarding unsaved edits to match rules or settings.
 - Default new rooms hosted on mobile to the Phone maze in portrait orientation, tuned for iPhone 17 Pro Max.
 - Match the countdown label and caption borders on iOS, macOS, and Android to the web style.

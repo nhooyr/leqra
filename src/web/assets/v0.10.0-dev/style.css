@@ -1100,17 +1100,51 @@ body.touch-landscape .underbar {
   min-height: 29px;
   padding: 6px 13px;
 }
-body.touch-landscape .touch-controls {
-  position: absolute;
-  inset: 32px 0 30px;
-  border: 0;
-  background: transparent;
-  pointer-events: none;
-  height: auto;
-  padding: 0 9px;
-  align-items: flex-end;
-  padding-bottom: 8px;
-  z-index: 4;
+body.touch-landscape #touchControls {
+  height: 72px;
+  padding: 0 16px;
+}
+body.touch-landscape.room-setup #touchControls {
+  display: none;
+}
+body.touch-landscape #touchControls :is(.stick-zone, .fire-zone) {
+  height: 100%;
+}
+body.touch-landscape #touchControls :is(.stick-base, .fire-button) {
+  width: 56px;
+  height: 56px;
+}
+body.touch-landscape #touchControls .stick-base::before,
+body.touch-landscape #touchControls .stick-base::after {
+  top: 50%;
+  left: 12%;
+  width: 76%;
+}
+body.touch-landscape #touchControls .stick-knob {
+  width: 24px;
+  height: 24px;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+body.touch-landscape #touchControls .stick-knob::after {
+  inset: 6px;
+}
+body.touch-landscape #arenaWrap {
+  container-type: size;
+}
+@container (max-height: 144px) {
+  body.touch-landscape #arenaWrap .announcer:not(.round-result) strong {
+    font-size: clamp(22px, 35cqh, 58px);
+    line-height: 1;
+  }
+  body.touch-landscape #arenaWrap .announcer:not(.round-result) :is(.announce-top, .announce-sub) {
+    padding: 2px 6px;
+    line-height: 1.1;
+  }
+  body.touch-landscape #arenaWrap .announcer:not(.round-result) .announce-sub {
+    margin-top: 2px;
+  }
 }
 body.touch-landscape .stick-zone,
 body.touch-landscape .fire-zone {
@@ -2860,9 +2894,6 @@ body.touch-ui .loadout-identity {
     font-size: var(--min-font-size);
   }
 }
-body.touch-landscape.two-local-pilots .touch-controls {
-  bottom: 76px;
-}
 body.touch-landscape .pilot-loadout .loadout {
   flex-basis: auto;
 }
@@ -3295,13 +3326,6 @@ body.touch-landscape .objective-bar {
 }
 body.touch-landscape .cooldown-line {
   margin-top: 2px;
-}
-body.touch-landscape .touch-controls {
-  pointer-events: none;
-}
-body.touch-landscape .touch-controls .stick-zone,
-body.touch-landscape .touch-controls .fire-zone {
-  pointer-events: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .cooldown-track i {
@@ -6415,10 +6439,6 @@ body.touch-landscape #onlineMenuScreen .moderation-row {
 .arena-stage > .overlay {
   z-index: 6;
 }
-body.touch-landscape .touch-controls {
-  top: 0;
-  bottom: var(--touch-controls-bottom, 76px);
-}
 /* Every mode reserves the same status row, including Elimination. */
 .objective-bar[hidden] {
   display: flex !important;
@@ -7436,6 +7456,44 @@ body.touch-ui .local-loadouts.two-pilots .lock-status {
 @media (max-width: 560px) {
   body.touch-ui .local-loadouts.two-pilots .pilot-loadout {
     grid-template-rows: minmax(30px, auto) minmax(15px, auto);
+  }
+}
+@media (max-height: 360px) {
+  body.touch-landscape #objectiveBar[hidden] {
+    display: none !important;
+  }
+  body.touch-landscape .arena-stage > .underbar {
+    padding-block: 4px;
+  }
+  body.touch-landscape #localLoadouts .pilot-loadout {
+    row-gap: 2px;
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) {
+    min-height: 36px;
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) #pilotLoadout1 {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.75fr) minmax(0, 1fr);
+    grid-template-rows: minmax(36px, auto);
+    align-items: center;
+    gap: 8px;
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) :is(.ammo-container, .loadout) {
+    height: auto;
+    min-height: 30px;
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) .ammo-container {
+    grid-template-columns: 68px minmax(0, 1fr);
+    align-items: center;
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) .loadout {
+    grid-template-rows: minmax(14px, auto) minmax(14px, auto);
+  }
+  body.touch-landscape #localLoadouts:not(.two-pilots) :is(.weapon, .buff-label, .cooldown-line > span) {
+    min-width: 0;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 

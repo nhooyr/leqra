@@ -128,6 +128,7 @@ async function checkPreviewCoverage(page, label) {
       hudHeight: hud.getBoundingClientRect().height,
       hudDisplay: getComputedStyle(hud).display,
       touch: document.body.classList.contains("touch-ui"),
+      landscape: document.body.classList.contains("touch-landscape"),
     }
   })
   if (!data.touch) {
@@ -135,6 +136,9 @@ async function checkPreviewCoverage(page, label) {
     assert.equal(data.hudHeight, 0, label + " blank strip below preview")
     assert.ok(Math.abs(data.stage - data.wrap) < 1, label + " preview does not fill the stage")
     assert.ok(Math.abs(data.shell - data.stage) <= 1, label + " preview leaves a gap below the stage")
+  }
+  if (data.landscape) {
+    assert.ok(Math.abs(data.stage - data.wrap) < 1, label + " hidden controls reserve space in the preview")
   }
   assert.ok(Math.abs(data.canvas - data.wrap) < 1, label + " preview canvas leaves a bottom gap")
   await checkStatusPlacement(page, "fixed", label + " preview")
@@ -211,10 +215,30 @@ async function checkHUD(page, arena, variant, label) {
         const { left, top, right, bottom, width, height } = e.getBoundingClientRect()
         return { left, top, right, bottom, width, height }
       }
+      let touchLayout = null
+      if (arena === "fixed" && document.body.classList.contains("touch-ui")) {
+        T.resize()
+        const { world } = leqra.getState()
+        const { cssW, cssH, offsetX, offsetY, scale } = T.view
+        touchLayout = {
+          controls: rect(document.getElementById("touchControls")),
+          joystick: rect(document.getElementById("stickZone")),
+          fire: rect(document.getElementById("fireBtn")),
+          frame: rect(document.querySelector(".arena-shell")),
+          viewportBottom: visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight,
+          insets: [
+            offsetX,
+            cssW - offsetX - world.width * scale,
+            offsetY,
+            cssH - offsetY - world.height * scale,
+          ],
+        }
+      }
       return {
         width: innerWidth,
         height: innerHeight,
         touch: document.body.classList.contains("touch-ui"),
+        touchLayout,
         tablet: document.body.classList.contains("tablet-header"),
         bodyWidth: document.body.scrollWidth,
         version: rect(document.querySelector("#headerVersion")),
@@ -260,6 +284,29 @@ async function checkHUD(page, arena, variant, label) {
     assert.ok(data.github.width > 0 && data.github.height > 0, label + " GitHub icon hidden")
   else assert.ok(data.version.width > 0 && data.version.height > 0, label + " version hidden")
   assert.doesNotMatch(data.captions, /\b(STEER|FIRE|LET IT RIP)\b/, label + " touch captions returned")
+  if (data.touchLayout) {
+    const { controls, joystick, fire, frame, viewportBottom, insets } = data.touchLayout
+    assert.ok(data.stage.bottom <= controls.top + 1, label + " controls overlap the arena")
+    assert.ok(
+      insets.every((inset) => inset >= 5),
+      label + " maze reaches the frame",
+    )
+    assert.ok(
+      Math.abs(insets[0] - insets[1]) <= 1 && Math.abs(insets[2] - insets[3]) <= 1,
+      label + " maze is off center",
+    )
+    assert.ok(
+      controls.bottom < frame.bottom && frame.bottom <= viewportBottom + 1,
+      label + " bottom control frame is clipped",
+    )
+    for (const target of [joystick, fire]) {
+      assert.ok(target.width >= 44 && target.height >= 44, label + " touch target too small")
+      assert.ok(
+        target.top >= controls.top && target.bottom <= controls.bottom + 1,
+        label + " touch target leaves its row",
+      )
+    }
+  }
   const [first, second] = data.panels
   assert.ok(
     first.rect.right <= second.rect.left + 1 || first.rect.bottom <= second.rect.top + 1,

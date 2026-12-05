@@ -1239,7 +1239,7 @@ class MainActivityTest {
                         (0 until header.childCount)
                             .map { header.getChildAt(it) }
                             .filterIsInstance<TextView>()
-                            .single { it.text.toString() == BuildConfig.VERSION_NAME }
+                            .single { it.contentDescription?.startsWith("View leqra") == true }
                     val visible = android.graphics.Rect()
                     assertTrue(
                         "Header version stays visible in both orientations",
@@ -2722,6 +2722,11 @@ class MainActivityTest {
                 val status = view("statusLine")
                 val stage = view("stage")
                 val loadout = view("loadout")
+                fun safeInset(name: String) =
+                    MainActivity::class.java.getDeclaredField(name).run {
+                        isAccessible = true
+                        getInt(activity)
+                    }
                 assertEquals(1, descendants(root).count { it is NativeStatusView })
                 assertTrue("Arena status is visible", status.isShown && status.height > 0)
                 if (tablet) {
@@ -2745,16 +2750,11 @@ class MainActivityTest {
                 if (session.screen == Screen.READY) {
                     val density = activity.resources.displayMetrics.density
                     val inset = (9 * density + .5f).toInt()
-                    fun safe(name: String) =
-                        MainActivity::class.java.getDeclaredField(name).run {
-                            isAccessible = true
-                            getInt(activity)
-                        }
                     val margins = stage.layoutParams as ViewGroup.MarginLayoutParams
-                    assertEquals(inset + safe("safeLeft"), margins.leftMargin)
-                    assertEquals(inset + safe("safeRight"), margins.rightMargin)
+                    assertEquals(inset + safeInset("safeLeft"), margins.leftMargin)
+                    assertEquals(inset + safeInset("safeRight"), margins.rightMargin)
                     assertEquals(inset, margins.topMargin)
-                    assertEquals(inset + safe("safeBottom"), margins.bottomMargin)
+                    assertEquals(inset + safeInset("safeBottom"), margins.bottomMargin)
                     assertEquals(
                         root.height - root.paddingBottom,
                         stage.bottom + margins.bottomMargin,
@@ -2792,15 +2792,33 @@ class MainActivityTest {
                     )
                 }
                 if (session.screen == Screen.PLAYING) {
-                    assertEquals(tablet, (loadout as NativeHudView).inline)
+                    val configuration = activity.resources.configuration
+                    val narrowLandscapeHud =
+                        !session.infinity &&
+                            configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+                            configuration.screenHeightDp < 360
+                    assertEquals(tablet || narrowLandscapeHud, (loadout as NativeHudView).inline)
+                    if (narrowLandscapeHud) assertEquals(session.localID2 != null, loadout.stacked)
                     val margins = stage.layoutParams as ViewGroup.MarginLayoutParams
-                    assertEquals(
-                        0,
-                        margins.leftMargin +
-                            margins.rightMargin +
-                            margins.topMargin +
-                            margins.bottomMargin,
-                    )
+                    val density = activity.resources.displayMetrics.density
+                    if (session.infinity) {
+                        assertEquals(
+                            0,
+                            margins.leftMargin + margins.rightMargin + margins.bottomMargin,
+                        )
+                    } else {
+                        val inset = (6 * density + .5f).toInt()
+                        assertEquals(inset + safeInset("safeLeft"), margins.leftMargin)
+                        assertEquals(inset + safeInset("safeRight"), margins.rightMargin)
+                        assertEquals(inset + safeInset("safeBottom"), margins.bottomMargin)
+                        assertNotNull(stage.foreground)
+                        assertEquals(
+                            root.height - root.paddingBottom,
+                            stage.bottom + margins.bottomMargin,
+                        )
+                    }
+                    assertEquals(0, margins.topMargin)
                     assertTrue("Loadout stays above the arena", loadout.bottom <= stage.top)
                     assertTrue("Main header stays above the loadout", header.bottom <= loadout.top)
                     assertTrue("The live arena has rounded corners", stage.clipToOutline)
@@ -2824,17 +2842,23 @@ class MainActivityTest {
                             get(arena) as android.graphics.RectF
                         }
                     val viewport = rectangle("fullViewport")
+                    if (narrowLandscapeHud) {
+                        val maze = rectangle("primaryViewport")
+                        assertTrue(
+                            "Short landscape leaves room for the maze (${maze.height()}dp)",
+                            maze.height() >= 45f,
+                        )
+                    }
                     val controls = rectangle("controlViewport")
                     val safe = rectangle("safe")
-                    val density = activity.resources.displayMetrics.density
                     assertEquals(
-                        "Maze fills the arena width after rotation",
+                        "The frame fills its viewport width after rotation",
                         arena.width / density,
                         viewport.right,
                         .5f,
                     )
                     assertEquals(
-                        "Maze includes the lower gesture area",
+                        "The full viewport extends to the frame's bottom edge",
                         arena.height / density,
                         viewport.bottom,
                         .5f,
@@ -2916,6 +2940,37 @@ class MainActivityTest {
                     screenshot(
                         "arena-status-${if (tablet) "tablet" else "phone"}-$mode-${if (landscape) "landscape" else "portrait"}",
                     )
+                    if (
+                        mode == "elimination" &&
+                            landscape &&
+                            main { activity.resources.configuration.screenHeightDp < 360 }
+                    ) {
+                        val announcement = main {
+                            MainActivity::class.java.getDeclaredField("roundAnnouncement").run {
+                                isAccessible = true
+                                get(activity) as View
+                            }
+                        }
+                        main {
+                            for (text in descendants(announcement).filterIsInstance<TextView>()) {
+                                val visible = android.graphics.Rect()
+                                assertTrue(
+                                    "${text.text} is visible",
+                                    text.getGlobalVisibleRect(visible),
+                                )
+                                assertEquals(
+                                    "${text.text} is unclipped",
+                                    text.height,
+                                    visible.height(),
+                                )
+                            }
+                        }
+                        await("The round is playing") { session.snapshot.phase == "playing" }
+                        SystemClock.sleep(850)
+                        await("The live announcement has cleared") { !announcement.isShown }
+                        verify()
+                        screenshot("arena-status-phone-elimination-landscape-live")
+                    }
                 }
             }
             main {
@@ -2934,16 +2989,17 @@ class MainActivityTest {
             SystemClock.sleep(150)
             verify()
             main {
-                val arena =
-                    MainActivity::class.java.getDeclaredField("arena").run {
+                val stage =
+                    MainActivity::class.java.getDeclaredField("stage").run {
                         isAccessible = true
                         get(activity) as View
                     }
-                val location = IntArray(2).also(arena::getLocationInWindow)
+                val location = IntArray(2).also(stage::getLocationInWindow)
+                val bottomMargin = (stage.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
                 assertEquals(
-                    "Fullscreen maze reaches the window bottom",
+                    "Fullscreen keeps the frame inside the window bottom",
                     activity.window.decorView.height,
-                    location[1] + arena.height,
+                    location[1] + stage.height + bottomMargin,
                 )
             }
             screenshot("arena-status-${if (tablet) "tablet" else "phone"}-fullscreen")

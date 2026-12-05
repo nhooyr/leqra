@@ -282,26 +282,33 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["countdownRoundBadge"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["countdownCaptionBadge"].firstMatch.exists)
         capture(app, name: "Phone maze with bordered countdown")
+    }
+
+    @MainActor
+    func testPhoneMazeFitsAboveControls() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("Uses phone gameplay bounds.")
+        }
+        let app = launch(callsign: "FOX 17", arguments: ["--probe-native-layout", "--probe-audio-off"])
+        defer { app.terminate() }
+        selectPublic(false, in: app)
+        selectMode("elimination", in: app)
+        play(in: app)
         let stage = arena(in: app)
         let values = p2InputState(stage)
         XCTAssertEqual(values["mazeCols"], 7)
         XCTAssertEqual(values["mazeRows"], 9)
-        XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1)
+        try assertFixedMazeLayout(values, stage: stage, in: app, context: "Phone portrait")
         let width = try XCTUnwrap(values["mazeWidth"])
         let height = try XCTUnwrap(values["mazeHeight"])
         let bottom = try XCTUnwrap(values["mazeBottom"])
         let stickTop = try XCTUnwrap(values["stickTop"])
         let fireTop = try XCTUnwrap(values["fireTop"])
-        let safeInset = try XCTUnwrap(values["controlBottomInset"])
         XCTAssertEqual(width / height, 7.0 / 9.0, accuracy: 0.001)
-        XCTAssertGreaterThanOrEqual(bottom - stickTop, 13.5)
-        XCTAssertGreaterThanOrEqual(bottom - fireTop, 13.5)
-        XCTAssertGreaterThanOrEqual(stage.frame.height - bottom - height, 5.5)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["stickBottom"]) - safeInset, 7.5)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["fireBottom"]) - safeInset, 7.5)
         if abs(app.frame.width - 440) < 1 {
-            XCTAssertLessThan(stage.frame.width - width, 25)
-            XCTAssertLessThan(try XCTUnwrap(values["viewportHeight"]) - height, 20)
+            XCTAssertGreaterThanOrEqual(app.frame.maxY - stage.frame.maxY, 40)
+            XCTAssertLessThan(stage.frame.width - width, 29)
+            XCTAssertLessThan(try XCTUnwrap(values["viewportHeight"]) - height, 22)
         }
         let joystick = app.coordinate(withNormalizedOffset: .zero).withOffset(
             CGVector(
@@ -314,6 +321,7 @@ final class GameUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(afterDriving["mazeBottom"]), bottom, accuracy: 0.1)
         XCTAssertEqual(try XCTUnwrap(afterDriving["mazeWidth"]), width, accuracy: 0.1)
         XCTAssertEqual(try XCTUnwrap(afterDriving["mazeHeight"]), height, accuracy: 0.1)
+        capture(app, name: "Phone maze above the controls with complete border")
         print(
             "Phone maze renders at \(width)×\(height) in a \(stage.frame.width)×\(stage.frame.height) stage, clearing the joystick by \(bottom - stickTop) and Fire by \(bottom - fireTop) points."
         )
@@ -1361,7 +1369,7 @@ final class GameUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhoneArenaFillsBottomAndPreviewRedrawsAfterRotation() throws {
+    func testPhoneArenaFramesFixedMazesAndRedrawsAfterRotation() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             throw XCTSkip("Phone scenes retain separate top header and status rows.")
         }
@@ -1391,33 +1399,34 @@ final class GameUITests: XCTestCase {
                     "-serverURL", "http://127.0.0.1:1", "--public-session-test-namespace",
                     "immersive-" + UUID().uuidString, "--reset-public-session-test-store",
                     "--skip-public-session-restore", "--probe-direct-aim",
-                    "--probe-audio-off",
+                    "--probe-native-layout", "--probe-audio-off",
                 ] + (fixed ? ["--probe-fixed"] : [])
             app.launch()
             defer { app.terminate() }
             XCTAssertTrue(app.buttons["pauseGame"].waitForExistence(timeout: 10))
             for landscape in [false, true] {
-                let context = "\(fixed ? "Fixed" : "Infinity") \(landscape ? "landscape" : "portrait")"
+                let context =
+                    "\(fixed ? "Fixed 10×10" : "Infinity") \(landscape ? "landscape" : "portrait")"
                 XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
                 waitForOrientation(app, landscape: landscape)
                 let stage = arena(in: app)
                 let values = p2InputState(stage)
                 let bottomInset = try XCTUnwrap(values["controlBottomInset"])
-                XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1, context)
                 XCTAssertEqual(values["viewHeight"] ?? 0, stage.frame.height, accuracy: 1, context)
-                XCTAssertGreaterThan(bottomInset, 0, context)
-                XCTAssertEqual((values["controlCenterY"] ?? 0) - bottomInset, 63, accuracy: 1, context)
-                XCTAssertGreaterThanOrEqual((values["fireBottom"] ?? 0) - bottomInset, 8, context)
-                capture(app, name: "Immersive " + context)
-                pause(in: app)
-                let card = app.descendants(matching: .any)["pauseMenuCard"].firstMatch
-                XCTAssertTrue(card.waitForExistence(timeout: 5))
-                let leave = app.buttons["Leave game"]
-                reveal(leave, in: app)
-                XCTAssertLessThanOrEqual(leave.frame.maxY, app.frame.maxY - bottomInset - 8, context)
-                reveal(app.buttons["Resume"], in: app)
-                XCTAssertTrue(app.buttons["Resume"].isHittable, context)
-                app.buttons["Resume"].tap()
+                if fixed {
+                    XCTAssertEqual(values["mazeCols"], 10, context)
+                    XCTAssertEqual(values["mazeRows"], 10, context)
+                    try assertFixedMazeLayout(values, stage: stage, in: app, context: context)
+                    print("\(context): " + (stage.value as? String ?? ""))
+                } else {
+                    XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1, context)
+                    XCTAssertGreaterThan(bottomInset, 0, context)
+                    XCTAssertEqual(values["viewportBottom"], 0, context)
+                    XCTAssertEqual(values["viewportHeight"], values["viewHeight"], context)
+                    XCTAssertEqual((values["controlCenterY"] ?? 0) - bottomInset, 63, accuracy: 1, context)
+                    XCTAssertGreaterThanOrEqual((values["fireBottom"] ?? 0) - bottomInset, 8, context)
+                }
+                capture(app, name: context)
             }
         }
     }
@@ -1463,8 +1472,12 @@ final class GameUITests: XCTestCase {
                 let values = p2InputState(stage)
                 XCTAssertEqual(values["viewWidth"] ?? 0, stage.frame.width, accuracy: 1, context)
                 XCTAssertEqual(values["viewHeight"] ?? 0, stage.frame.height, accuracy: 1, context)
-                XCTAssertEqual(values["viewportBottom"], 0, context)
-                XCTAssertEqual(values["viewportHeight"], values["viewHeight"], context)
+                if mode == "fixed" {
+                    try assertFixedMazeLayout(values, stage: stage, in: app, context: context)
+                } else {
+                    XCTAssertEqual(values["viewportBottom"], 0, context)
+                    XCTAssertEqual(values["viewportHeight"], values["viewHeight"], context)
+                }
                 if mode == "ready" {
                     XCTAssertLessThanOrEqual(stage.frame.maxY, app.frame.maxY - 8, context)
                     let covered = XCTNSPredicateExpectation(
@@ -1474,7 +1487,7 @@ final class GameUITests: XCTestCase {
                     XCTAssertEqual(XCTWaiter.wait(for: [covered], timeout: 5), .completed, context)
                     XCTAssertEqual(
                         app.scrollViews["readyRoomScroll"].frame.maxY, stage.frame.maxY, accuracy: 1, context)
-                } else {
+                } else if mode == "Infinity" {
                     XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1, context)
                     let inset = try XCTUnwrap(values["controlBottomInset"])
                     XCTAssertGreaterThan(inset, 0, context)
@@ -2653,6 +2666,27 @@ final class GameUITests: XCTestCase {
                 guard pair.count == 2, let number = Double(pair[1]) else { return nil }
                 return (String(pair[0]), number)
             })
+    }
+
+    @MainActor
+    private func assertFixedMazeLayout(
+        _ values: [String: Double], stage: XCUIElement, in app: XCUIApplication, context: String
+    ) throws {
+        let left = try XCTUnwrap(values["mazeLeft"])
+        let bottom = try XCTUnwrap(values["mazeBottom"])
+        let right = stage.frame.width - left - (try XCTUnwrap(values["mazeWidth"]))
+        let top = stage.frame.height - bottom - (try XCTUnwrap(values["mazeHeight"]))
+        let stickTop = try XCTUnwrap(values["stickTop"])
+        let fireTop = try XCTUnwrap(values["fireTop"])
+        let viewportBottom = try XCTUnwrap(values["viewportBottom"])
+        XCTAssertLessThanOrEqual(stage.frame.maxY, app.frame.maxY - 7.5, context)
+        XCTAssertEqual(values["controlBottomInset"], 0, context)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["stickBottom"]), 7.5, context)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["fireBottom"]), 7.5, context)
+        XCTAssertEqual(viewportBottom, max(stickTop, fireTop), accuracy: 0.5, context)
+        XCTAssertEqual(left, right, accuracy: 0.5, context)
+        XCTAssertEqual(top, bottom - viewportBottom, accuracy: 0.5, context)
+        XCTAssertGreaterThanOrEqual(min(left, top, right, bottom - viewportBottom), 7.5, context)
     }
 
     @MainActor

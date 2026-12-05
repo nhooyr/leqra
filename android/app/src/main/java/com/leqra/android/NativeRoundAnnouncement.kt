@@ -88,6 +88,15 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
     private val resultBackground =
         NativeStyle.background(context, 0xf2192127.toInt(), 6, 0xff34434a.toInt())
     private var current: RoundAnnouncement? = null
+    var compact = false
+        set(value) {
+            if (field == value) return
+            field = value
+            current?.let {
+                updateBadgePadding(it.countdown)
+                updateTitleSize(it, resources.configuration)
+            }
+        }
 
     init {
         addView(card, LayoutParams(-2, -2, Gravity.CENTER))
@@ -118,18 +127,7 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
             val color = if (countdown) NativeStyle.text else NativeStyle.soft
             heading.setTextColor(color)
             detail.setTextColor(color)
-            heading.setPadding(
-                context.dp(if (countdown) 14 else 0),
-                context.dp(if (countdown) 9 else 0),
-                context.dp(if (countdown) 14 else 0),
-                context.dp(if (countdown) 9 else 0),
-            )
-            detail.setPadding(
-                context.dp(if (countdown) 11 else 0),
-                context.dp(if (countdown) 7 else 0),
-                context.dp(if (countdown) 11 else 0),
-                context.dp(if (countdown) 7 else 0),
-            )
+            updateBadgePadding(countdown)
         }
         current = shown
         visibility = if (shown == null) View.GONE else View.VISIBLE
@@ -160,9 +158,21 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
     private fun countdownBadge() =
         NativeStyle.background(context, 0xe8111a1f.toInt(), 4, 0x26ffffff)
 
+    private fun updateBadgePadding(countdown: Boolean) {
+        val headingHorizontal = context.dp(if (countdown) 14 else 0)
+        val headingVertical = context.dp(if (!countdown) 0 else if (compact) 3 else 9)
+        heading.setPadding(headingHorizontal, headingVertical, headingHorizontal, headingVertical)
+        val detailHorizontal = context.dp(if (countdown) 11 else 0)
+        val detailVertical = context.dp(if (!countdown) 0 else if (compact) 3 else 7)
+        detail.setPadding(detailHorizontal, detailVertical, detailHorizontal, detailVertical)
+        val cardVertical = context.dp(if (countdown && compact) 4 else 10)
+        card.setPadding(context.dp(10), cardVertical, context.dp(10), cardVertical)
+    }
+
     private fun updateTitleSize(shown: RoundAnnouncement, config: Configuration) {
         title.textSize =
             if (shown.result) 28f
+            else if (compact) 32f
             else if (config.orientation == Configuration.ORIENTATION_LANDSCAPE) 64f else 96f
     }
 }

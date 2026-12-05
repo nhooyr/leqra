@@ -1531,21 +1531,14 @@
   }
   function resize() {
     const b = wrap.getBoundingClientRect()
-    if (touchLandscape && wrap.parentElement) {
-      const bottom = wrap.parentElement.getBoundingClientRect().bottom
-      setStyle(wrap.parentElement, "--touch-controls-bottom", Math.max(0, bottom - b.bottom - 1) + "px")
-    }
     cssW = Math.max(1, b.width)
     cssH = Math.max(1, b.height)
     dpr = renderPixelRatio(cssW, cssH)
     stick.cx = stick.cy = 0
     const cover =
         document.body.classList.contains("infinity-preview") && ["menu", "onlineLobby"].includes(phase),
-      reserved = touchLandscape ? 252 : 0,
       padding = touchUI ? 12 : 28
-    scale = cover
-      ? Math.max(cssW / W, cssH / H)
-      : Math.min((cssW - reserved - padding) / W, (cssH - padding) / H)
+    scale = cover ? Math.max(cssW / W, cssH / H) : Math.min((cssW - padding) / W, (cssH - padding) / H)
     scale = Math.max(0.05, scale)
     offsetX = (cssW - W * scale) / 2
     offsetY = (cssH - H * scale) / 2

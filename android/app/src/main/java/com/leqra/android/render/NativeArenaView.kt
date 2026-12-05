@@ -16,7 +16,7 @@ private const val STICK_STROKE = 1.5f
 private const val FIRE_RING_RADIUS = 53.5f
 private const val FIRE_RING_STROKE = 2.5f
 private const val FIRE_HIT_RADIUS = 56f
-private const val CONTROL_GAP = 8f
+private const val CONTROL_BOTTOM_PADDING = 7f
 
 /** Native display-paced hardware Canvas. The owner supplies fractional simulation snapshots. */
 class NativeArenaView
@@ -36,7 +36,6 @@ constructor(context: Context, attributes: AttributeSet? = null) :
 
     var hudHeightDp = 0f
     var controlsLayout = true
-    var phoneMaze = false
     var showFireControl = true
     var showTankLabels = true
     var fireLabel = "FIRE"
@@ -137,6 +136,7 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     private val controlViewport = RectF()
     private val stickExtent = max(STICK_RADIUS, STICK_TRAVEL + STICK_KNOB_RADIUS) + STICK_STROKE / 2
     private val fireExtent = max(FIRE_HIT_RADIUS, FIRE_RING_RADIUS + FIRE_RING_STROKE / 2)
+    private var controlScale = 1f
     private var drawingPilotID = 1
     private val pilotCamera = HashMap<Int, DoubleArray>()
     private val safe = RectF()
@@ -666,27 +666,41 @@ constructor(context: Context, attributes: AttributeSet? = null) :
             controlViewport.set(primaryViewport)
             controlViewport.bottom = min(controlViewport.bottom, height - safe.bottom)
         } else controlViewport.set(0f, safe.top + hudHeightDp, width, height - safe.bottom)
+        val fixedTouch = !infinity && controlsLayout
         val fixedPortrait = !infinity && !landscape
-        stickX = max(controlViewport.left, safe.left) + if (fixedPortrait) 93f else 84f
-        stickY = controlViewport.bottom - 63f
-        fireX = min(controlViewport.right, width - safe.right) - if (fixedPortrait) 85.5f else 63.5f
+        // Keep most of a short landscape stage available for the whole board.
+        controlScale =
+            if (fixedTouch && landscape) {
+                val controlHeight = controlViewport.height() * .44f - CONTROL_BOTTOM_PADDING
+                (controlHeight / (FIRE_HIT_RADIUS + max(stickExtent, fireExtent))).coerceIn(
+                    .55f,
+                    1f,
+                )
+            } else 1f
+        stickX =
+            max(controlViewport.left, safe.left) + (if (fixedPortrait) 93f else 84f) * controlScale
+        stickY = controlViewport.bottom - CONTROL_BOTTOM_PADDING - FIRE_HIT_RADIUS * controlScale
+        fireX =
+            min(controlViewport.right, width - safe.right) -
+                (if (fixedPortrait) 85.5f else 63.5f) * controlScale
         fireY = stickY
-        if (phoneMaze && fixedPortrait && controlsLayout) {
+        if (fixedTouch) {
             // Reserve maximum deflection even while the stick is centered or play is paused.
-            val controlsTop = min(stickY - stickExtent, fireY - fireExtent)
+            val controlsTop =
+                min(stickY - stickExtent * controlScale, fireY - fireExtent * controlScale)
             primaryViewport.bottom =
-                (controlsTop - CONTROL_GAP).coerceIn(primaryViewport.top, primaryViewport.bottom)
+                controlsTop.coerceIn(primaryViewport.top, primaryViewport.bottom)
         }
         val state = snapshot
         if (state != null) {
             projectileFrame++
             viewport.set(primaryViewport)
-            drawWorldScene(canvas, state, landscape, followingID ?: localID)
+            drawWorldScene(canvas, state, followingID ?: localID)
             if (paired) {
                 viewport.set(fullViewport)
                 if (sideBySide) viewport.left = primaryViewport.right
                 else viewport.top = primaryViewport.bottom
-                drawWorldScene(canvas, state, landscape, localID2!!)
+                drawWorldScene(canvas, state, localID2!!)
             }
             pruneProjectileHistory()
             viewport.set(fullViewport)
@@ -722,14 +736,9 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         }
     }
 
-    private fun drawWorldScene(
-        canvas: Canvas,
-        state: ArenaSnapshot,
-        landscape: Boolean,
-        pilotID: Int,
-    ) {
+    private fun drawWorldScene(canvas: Canvas, state: ArenaSnapshot, pilotID: Int) {
         drawingPilotID = pilotID
-        updateCamera(state, landscape, pilotID)
+        updateCamera(state, pilotID)
         if (pilotID == localID) {
             val tank = state.tanks.firstOrNull { it.id == localID && it.hp > 0 }
             aimTankX =
@@ -870,18 +879,17 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         }
     }
 
-    private fun updateCamera(state: ArenaSnapshot, landscape: Boolean, pilotID: Int) {
+    private fun updateCamera(state: ArenaSnapshot, pilotID: Int) {
         val world = state.world
         if (world != null) {
             cameraX = world.width / 2
             cameraY = world.height / 2
             zoom =
                 min(
-                        (viewport.width() - if (landscape && controlsLayout) 264f else 12f) /
-                            world.width.toFloat(),
-                        (viewport.height() - 12) / world.height.toFloat(),
+                        (viewport.width() - 12f) / world.width.toFloat(),
+                        (viewport.height() - 12f) / world.height.toFloat(),
                     )
-                    .coerceAtLeast(.05f)
+                    .coerceAtLeast(.001f)
         } else {
             val focus =
                 state.tanks.firstOrNull { it.id == pilotID }
@@ -1690,6 +1698,11 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     }
 
     private fun drawControls(canvas: Canvas) {
+        val scaleControls = controlScale < 1f
+        if (scaleControls) {
+            canvas.save()
+            canvas.scale(controlScale, controlScale, stickX, stickY)
+        }
         paint.alpha = 255
         paint.style = Paint.Style.FILL
         destination.set(
@@ -1711,7 +1724,12 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         canvas.drawBitmap(art.stickKnob(), null, destination, paint)
         stroke(0xff506d80.toInt(), STICK_STROKE)
         canvas.drawCircle(stickX + knobX, stickY + knobY, STICK_KNOB_RADIUS, paint)
+        if (scaleControls) canvas.restore()
         if (!showFireControl) return
+        if (scaleControls) {
+            canvas.save()
+            canvas.scale(controlScale, controlScale, fireX, fireY)
+        }
         val detonate = fireLabel == "BOOM"
         val color = if (detonate) 0xffffc46b.toInt() else 0xff40d5ff.toInt()
         paint.style = Paint.Style.FILL
@@ -1743,6 +1761,7 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         canvas.drawLine(cx, cy + 5.25f, cx, cy + 11.375f, paint)
         fill(0xff32c5ff.toInt())
         canvas.drawCircle(cx, cy, 1.75f, paint)
+        if (scaleControls) canvas.restore()
     }
 
     fun clearDirectAim() {
@@ -1761,8 +1780,8 @@ constructor(context: Context, attributes: AttributeSet? = null) :
             fireCrosshairY = (touchControls.stickY * 24).toFloat()
             return
         }
-        val dx = x - fireX
-        val dy = y - fireY
+        val dx = (x - fireX) / controlScale
+        val dy = (y - fireY) / controlScale
         val distance = hypot(dx, dy)
         if (!distance.isFinite() || distance < 8f) return
         fireAim = (dx / distance).toDouble() to (dy / distance).toDouble()
@@ -1782,8 +1801,8 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         val index = event.actionIndex
         val pointer = event.getPointerId(index)
         fun update(index: Int) {
-            val dx = event.getX(index) / density - stickX
-            val dy = event.getY(index) / density - stickY
+            val dx = (event.getX(index) / density - stickX) / controlScale
+            val dy = (event.getY(index) / density - stickY) / controlScale
             val divisor = max(STICK_TRAVEL, hypot(dx, dy))
             knobX = dx * STICK_TRAVEL / divisor
             knobY = dy * STICK_TRAVEL / divisor
@@ -1831,8 +1850,9 @@ constructor(context: Context, attributes: AttributeSet? = null) :
                 val x = event.getX(index) / density
                 val y = event.getY(index) / density
                 val overlaidControl =
-                    hypot(x - stickX, y - stickY) <= STICK_RADIUS ||
-                        showFireControl && hypot(x - fireX, y - fireY) <= FIRE_HIT_RADIUS
+                    hypot(x - stickX, y - stickY) <= STICK_RADIUS * controlScale ||
+                        showFireControl &&
+                            hypot(x - fireX, y - fireY) <= FIRE_HIT_RADIUS * controlScale
                 if (aimPointer < 0 && !overlaidControl && aim(index, nearOnly = true)) {
                     aimPointer = pointer
                 } else if (

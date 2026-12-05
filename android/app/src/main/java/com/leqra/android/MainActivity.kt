@@ -495,7 +495,6 @@ class MainActivity : Activity() {
         if (loading || (!playing && previousPlaying)) showScores = false
         val awake = playing && !session.paused
         arena.controlsLayout = playing && !session.spectating
-        arena.phoneMaze = session.rules.mapSize == "phone"
         arena.showControls = awake && dialog == null && !session.spectating
         arena.mouseInputEnabled = awake && dialog == null && session.hasLocalPlayer
         arena.mouseAimEnabled = session.mouseAim
@@ -620,18 +619,24 @@ class MainActivity : Activity() {
         if (!::loadout.isInitialized) return
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val paired = session.localID2 != null
-        val key = "${session.screen}:$landscape:$paired:$safeLeft:$safeRight:$safeBottom"
+        val fixedControls =
+            session.screen == Screen.PLAYING && !session.infinity && !session.spectating
+        val shortLandscape =
+            fixedControls && landscape && resources.configuration.screenHeightDp < 360
+        val key =
+            "${session.screen}:$landscape:$paired:$fixedControls:$shortLandscape:$safeLeft:$safeRight:$safeBottom"
         if (key == loadoutLayoutKey) return
         loadoutLayoutKey = key
         val ready = session.screen == Screen.READY
-        val inset = if (ready) dp(9) else 0
+        val framed = ready || fixedControls
+        val inset = if (ready) dp(9) else if (fixedControls) dp(6) else 0
         stage.layoutParams =
             (stage.layoutParams as LinearLayout.LayoutParams).apply {
                 setMargins(
-                    inset + if (ready) safeLeft else 0,
-                    inset,
-                    inset + if (ready) safeRight else 0,
-                    inset + if (ready) safeBottom else 0,
+                    inset + if (framed) safeLeft else 0,
+                    if (ready) inset else 0,
+                    inset + if (framed) safeRight else 0,
+                    inset + if (framed) safeBottom else 0,
                 )
             }
         val rounded = session.screen != Screen.CONNECTING
@@ -643,14 +648,17 @@ class MainActivity : Activity() {
             else null
         stage.clipToOutline = rounded
         loadout.compact = landscape || paired
-        loadout.inline = combinedHeader
-        loadout.stacked = paired && !landscape
+        // Full-width pilot rows keep long readouts from wrapping into the maze's space.
+        loadout.inline = combinedHeader || shortLandscape
+        loadout.stacked = paired && (!landscape || shortLandscape)
         loadout.safeLeft = safeLeft
         loadout.safeRight = safeRight
         loadout.safeBottom = 0
-        if (ready) arena.safeInsets(0, 0, 0, 0)
+        if (framed) arena.safeInsets(0, 0, 0, 0)
         else arena.safeInsets(safeLeft, 0, safeRight, safeBottom)
-        roundAnnouncement.setSafeArea(safeLeft, safeRight, safeBottom)
+        roundAnnouncement.compact = shortLandscape
+        if (fixedControls) roundAnnouncement.setSafeArea(0, 0, 0)
+        else roundAnnouncement.setSafeArea(safeLeft, safeRight, safeBottom)
         loadout.requestLayout()
         loadout.invalidate()
     }

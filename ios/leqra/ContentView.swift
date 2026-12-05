@@ -22,7 +22,9 @@ struct ContentView: View {
     var body: some View {
         GeometryReader { geometry in
             let landscape = geometry.size.width > geometry.size.height
-            let immersive = !NativePlatform.isDesktop && session.screen == .playing
+            let immersive =
+                !NativePlatform.isDesktop && session.screen == .playing
+                && (session.isInfinity || session.spectating)
             let bottomInset = immersive ? geometry.safeAreaInsets.bottom : 0
             ZStack {
                 WebStyle.page.ignoresSafeArea()
@@ -157,8 +159,7 @@ struct ContentView: View {
         let split = session.isInfinity && session.secondaryLocalID != nil
         let canControl = !session.spectating || session.secondaryLocalID != nil
         let desktopPair = NativePlatform.isDesktop && !session.spectating && session.secondaryLocalID != nil
-        let overlayHeight: CGFloat =
-            !NativePlatform.isDesktop && !session.isInfinity && !landscape && !session.spectating ? 119 : 0
+        let reservesControlBand = !NativePlatform.isDesktop && !session.isInfinity && !session.spectating
         let loadouts = LocalPilotLoadouts(
             session: session, landscape: landscape, tablet: statusInHeader, availableWidth: width
         ).overlay(alignment: NativePlatform.isDesktop ? .top : .bottom) {
@@ -197,13 +198,24 @@ struct ContentView: View {
                         showsTouchControls: !NativePlatform.isDesktop && !session.spectating,
                         mouseTargetScene: NativePlatform.isDesktop && !session.spectating
                             ? session.scene : nil,
-                        renderingSuspended: session.showQuickTour, controlBottomInset: bottomInset,
-                        phoneMaze: session.effectiveRules.mapSize == "phone"
+                        renderingSuspended: session.showQuickTour, controlBottomInset: bottomInset
                     )
                     .accessibilityIdentifier("arenaStage")
                 }
                 if session.showScores { ArenaStandings(session: session).padding(10) }
-                announcements.padding(.bottom, overlayHeight)
+                if reservesControlBand {
+                    GeometryReader { stage in
+                        let controlBand = session.scene.fixedControlBandHeight(
+                            stageHeight: stage.size.height, bottomInset: bottomInset)
+                        let availableHeight = stage.size.height - controlBand
+                        gameOverlays(
+                            canControl: canControl, digitSize: max(32, min(96, (availableHeight - 76) / 1.2))
+                        )
+                        .padding(.bottom, controlBand)
+                    }
+                } else {
+                    gameOverlays(canControl: canControl, digitSize: 96)
+                }
                 if !session.godlikeNotice.isEmpty {
                     VStack {
                         Text(session.godlikeNotice).font(.system(size: 12, weight: .bold)).foregroundStyle(
@@ -216,11 +228,6 @@ struct ContentView: View {
                     }.frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.top, 30).allowsHitTesting(
                         false)
                 }
-                if canControl && !session.presentingFinalShot
-                    && (session.snapshot.phase == "matchOver" || session.snapshot.result != nil)
-                {
-                    results.padding(.bottom, overlayHeight)
-                }
             }
             if canControl && NativePlatform.isDesktop { loadouts }
         }.background(WebStyle.sunken).clipShape(RoundedRectangle(cornerRadius: 9))
@@ -228,6 +235,17 @@ struct ContentView: View {
                 RoundedRectangle(cornerRadius: 9).stroke(
                     session.isInfinity ? .clear : WebStyle.edge, lineWidth: 1
                 ).allowsHitTesting(false))
+    }
+
+    private func gameOverlays(canControl: Bool, digitSize: CGFloat) -> some View {
+        ZStack {
+            announcements(digitSize: digitSize)
+            if canControl && !session.presentingFinalShot
+                && (session.snapshot.phase == "matchOver" || session.snapshot.result != nil)
+            {
+                results
+            }
+        }
     }
 
     private func splitArena(seat: Int, landscape: Bool, bottomInset: CGFloat) -> some View {
@@ -273,7 +291,7 @@ struct ContentView: View {
             .background(WebStyle.surface)
     }
 
-    @ViewBuilder private var announcements: some View {
+    @ViewBuilder private func announcements(digitSize: CGFloat) -> some View {
         if session.snapshot.phase == "countdown" {
             VStack(spacing: 8) {
                 countdownBadge(
@@ -282,8 +300,10 @@ struct ContentView: View {
                     ).font(WebStyle.mono()),
                     horizontal: 13, vertical: 8
                 ).accessibilityIdentifier("countdownRoundBadge")
-                Text("\(Int(ceil(session.snapshot.phaseTime)))").font(.system(size: 96, weight: .black))
-                    .foregroundStyle(WebStyle.accent)
+                Text("\(Int(ceil(session.snapshot.phaseTime)))").font(
+                    .system(size: digitSize, weight: .black)
+                )
+                .foregroundStyle(WebStyle.accent)
                 countdownBadge(
                     Text("Bounce. Dodge. Outlast.").font(.system(size: 12)), horizontal: 10, vertical: 6
                 ).accessibilityIdentifier("countdownCaptionBadge")
@@ -291,7 +311,7 @@ struct ContentView: View {
         } else if session.weaponsLive {
             VStack(spacing: 8) {
                 Text("WEAPONS LIVE").font(WebStyle.mono()).foregroundStyle(WebStyle.soft)
-                Text("GO").font(.system(size: 96, weight: .black)).foregroundStyle(WebStyle.accent)
+                Text("GO").font(.system(size: digitSize, weight: .black)).foregroundStyle(WebStyle.accent)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
         } else if session.snapshot.phase == "roundOver", !session.presentingFinalShot {
             VStack(spacing: 8) {

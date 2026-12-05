@@ -572,11 +572,11 @@ internal class NativeHudView(context: Context) : View(context) {
     )
 
     private fun inlineWidths(width: Float, content: Content): InlineWidths {
-        val identity = min(180f, width * .25f)
+        val identity = min(180f, width * .28f)
         val ammo =
             if (content.firingSeconds != null) min(112f, width * .2f)
             else if (content.unlimited) 25f else 60f
-        val readiness = min(120f * fontScale, width * .22f)
+        val readiness = min(120f * fontScale, width * .26f)
         val progress = min(48f, width * .1f)
         val details =
             max(

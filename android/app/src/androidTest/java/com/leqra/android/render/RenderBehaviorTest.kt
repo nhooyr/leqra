@@ -120,21 +120,22 @@ class RenderBehaviorTest {
                                     isAccessible = true
                                 }
                             val stick = field("stickY").getFloat(view)
+                            val controlScale = field("controlScale").getFloat(view)
                             val viewport =
                                 field("controlViewport").get(view) as android.graphics.RectF
                             assertEquals(
                                 "Caption space is reclaimed at every font scale",
-                                63f,
+                                7f + 56f * controlScale,
                                 viewport.bottom - stick,
                                 .01f,
                             )
                             assertTrue(
                                 "Fully lowered knob and outline fit",
-                                stick + 29 + 22 + .75f <= viewport.bottom - 8,
+                                stick + (29 + 22 + .75f) * controlScale <= viewport.bottom - 7,
                             )
                             assertTrue(
                                 "Fire ring and outline fit",
-                                stick + 53.5f + 1.25f <= viewport.bottom - 8,
+                                stick + (53.5f + 1.25f) * controlScale <= viewport.bottom - 7,
                             )
                         } finally {
                             image.recycle()
@@ -148,15 +149,14 @@ class RenderBehaviorTest {
     }
 
     @Test
-    fun portraitPhoneMazeFitsAboveFullyDeflectedTouchControls() {
+    fun fixedMazesFitAboveFullyDeflectedTouchControlsInBothLayouts() {
         main {
             val view = NativeArenaView(instrumentation.targetContext)
             val image = Bitmap.createBitmap(1600, 1600, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(image)
-            val rules = RoomRules(mapSize = "phone", portraitMaze = true)
-            val arena = FixedArena(rules, "Pilot", 0, 0, seed = 42)
             val density = view.resources.displayMetrics.density
             val safeBottom = (32 * density).roundToInt()
+            val shortLandscapeHeight = (228 * density).roundToInt()
             fun field(name: String) =
                 NativeArenaView::class.java.getDeclaredField(name).apply { isAccessible = true }
             fun coordinate(name: String) = field(name).getFloat(view)
@@ -172,42 +172,74 @@ class RenderBehaviorTest {
                 }
             }
             try {
-                view.layout(0, 0, 1000, 1600)
                 view.hudHeightDp = 24f
                 view.safeInsets(0, 0, 0, safeBottom)
-                view.submit(arena.snapshot, 1, arena.maze)
-                view.draw(canvas)
-                assertEquals(1600 / density, viewport().bottom, .01f)
+                for ((width, height) in
+                    listOf(1000 to 1600, 1600 to 1500, 1600 to shortLandscapeHeight)) {
+                    view.layout(0, 0, width, height)
+                    for (size in listOf("compact", "phone", "ultrawide")) {
+                        val rules = RoomRules(mapSize = size, portraitMaze = width < height)
+                        val arena = FixedArena(rules, "Pilot", 0, 0, seed = 42)
+                        view.controlsLayout = true
+                        view.showControls = true
+                        view.submit(arena.snapshot, 1, arena.maze)
+                        view.draw(canvas)
 
-                view.phoneMaze = true
-                view.draw(canvas)
-                val phone = viewport()
-                val fireTop = coordinate("fireY") - 56f
-                val stickTop = coordinate("stickY") - (29f + 22f + .75f)
-                assertEquals(minOf(fireTop, stickTop) - 8f, phone.bottom, .01f)
-                val mapBottom =
-                    phone.centerY() + (arena.world.height * coordinate("zoom") / 2).toFloat()
-                assertTrue(mapBottom < phone.bottom)
+                        val fit = viewport()
+                        val controlScale = coordinate("controlScale")
+                        val fireY = coordinate("fireY")
+                        val fireTop = fireY - 56f * controlScale
+                        val stickY = coordinate("stickY")
+                        val stickTop = stickY - (29f + 22f + .75f) * controlScale
+                        assertEquals(minOf(fireTop, stickTop), fit.bottom, .01f)
+                        if (height == shortLandscapeHeight) {
+                            assertTrue(
+                                "Short layout uses compact controls",
+                                controlScale in 0.55f..0.8f,
+                            )
+                            assertTrue(
+                                "Most of the safe height fits the board",
+                                fit.height() >= 90f,
+                            )
+                        } else assertEquals(1f, controlScale, .01f)
+                        val expectedZoom =
+                            minOf(
+                                (fit.width() - 12f) / arena.world.width.toFloat(),
+                                (fit.height() - 12f) / arena.world.height.toFloat(),
+                            )
+                        assertEquals(expectedZoom, coordinate("zoom"), .001f)
+                        assertEquals(arena.world.width / 2, field("cameraX").getDouble(view), .001)
+                        assertEquals(arena.world.height / 2, field("cameraY").getDouble(view), .001)
 
-                val stickX = coordinate("stickX")
-                val stickY = coordinate("stickY")
-                touch(MotionEvent.ACTION_DOWN, stickX, stickY)
-                touch(MotionEvent.ACTION_MOVE, stickX, stickY - 48f)
-                assertEquals(-29f, coordinate("knobY"), .01f)
-                view.draw(canvas)
-                assertEquals(phone, viewport())
-                view.showControls = false
-                view.draw(canvas)
-                assertEquals(phone, viewport())
+                        val stickX = coordinate("stickX")
+                        touch(MotionEvent.ACTION_DOWN, stickX, stickY)
+                        touch(MotionEvent.ACTION_MOVE, stickX, stickY - 48f)
+                        assertEquals(-29f, coordinate("knobY"), .01f)
+                        view.draw(canvas)
+                        assertEquals(fit, viewport())
+                        touch(MotionEvent.ACTION_UP, stickX, stickY - 48f)
+                        val fireX = coordinate("fireX") + 18f * controlScale
+                        touch(MotionEvent.ACTION_DOWN, fireX, fireY)
+                        assertTrue(view.input.fire)
+                        assertEquals(1.0, view.input.aimX, .01)
+                        view.draw(canvas)
+                        assertEquals(fit, viewport())
+                        touch(MotionEvent.ACTION_UP, fireX, fireY)
+                        view.showControls = false
+                        view.draw(canvas)
+                        assertEquals(fit, viewport())
 
-                view.controlsLayout = false
-                view.draw(canvas)
-                assertEquals(1600 / density, viewport().bottom, .01f)
-
+                        view.controlsLayout = false
+                        view.draw(canvas)
+                        assertEquals(height / density, viewport().bottom, .01f)
+                    }
+                }
                 view.controlsLayout = true
-                view.layout(0, 0, 1600, 1000)
+                view.showControls = true
+                view.submit(ArenaSnapshot(tanks = listOf(ArenaTank(id = 1))), 1, InfiniteMaze(137))
                 view.draw(canvas)
-                assertEquals(1000 / density, viewport().bottom, .01f)
+                assertEquals(shortLandscapeHeight / density, viewport().bottom, .01f)
+                assertEquals(1f, coordinate("controlScale"), .01f)
             } finally {
                 image.recycle()
                 view.release()
