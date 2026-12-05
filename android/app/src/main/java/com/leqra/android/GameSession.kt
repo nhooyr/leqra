@@ -133,10 +133,12 @@ internal class GameSession(context: Context) {
                 val stored = JSONObject(it)
                 SnapshotDecoder.rules(stored).apply {
                     if (!stored.has("portraitMaze")) portraitMaze = true
+                    if (stored.isNull("mapSize")) mapSize = "phone"
                 }
             }
         }
-            .getOrNull() ?: RoomRules.localDefaults(mode).copy(portraitMaze = true)
+            .getOrNull()
+            ?: RoomRules.localDefaults(mode).copy(mapSize = "phone", portraitMaze = true)
     private var savedLocalRules = rules.copy()
     private var savedLocalMode = mode
     private var savedLocalPublic = publicSelected
@@ -1328,7 +1330,14 @@ internal class GameSession(context: Context) {
         queuePacket = null
         spectatorAutoEnter = true
         runCatching {
-            network.connectRoom(server, callsign, code.trim(), spectator, rules.portraitMaze)
+            network.connectRoom(
+                server,
+                callsign,
+                code.trim(),
+                spectator,
+                portraitMaze = rules.portraitMaze,
+                mapSize = rules.mapSize,
+            )
         }
             .onFailure {
                 pendingLocalJoin = false

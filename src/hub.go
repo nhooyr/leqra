@@ -539,6 +539,7 @@ func (h *Hub) join(c *Client, create bool, code, name, token string, now time.Ti
 
 type roomJoinOptions struct {
 	spectating, deferInitialState, portraitMaze bool
+	mapSize                                     string
 }
 
 // Publishing imports rules and all seats before the first room/state packets.
@@ -620,6 +621,13 @@ func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now tim
 		}
 		r = &Room{Code: code, Host: -1, Game: newGame(int64(binary.LittleEndian.Uint64(seed[:]))), LastAction: now}
 		r.Game.Rules.PortraitMaze = options.portraitMaze
+		if options.mapSize != "" {
+			if !validMapSize(options.mapSize) {
+				c.enqueue(roomError("bad_rules", "Choose a valid map size."))
+				return
+			}
+			r.Game.Rules.MapSize = options.mapSize
+		}
 		created = true
 		// Publish only after allocating the pilot below; failures leave no orphan.
 	}
@@ -804,6 +812,7 @@ type clientMessage struct {
 	SpectatorMember uint64 `json:"spectatorMember"`
 
 	Rules               *MatchRules `json:"rules"`
+	MapSize             string      `json:"mapSize"`
 	PortraitMaze        bool        `json:"portraitMaze"`
 	PlayerID            *int        `json:"player"`
 	Kind                string      `json:"kind"`
@@ -951,7 +960,7 @@ func (h *Hub) handle(c *Client, data []byte, now time.Time) error {
 			token = ""
 		}
 		h.joinRoom(c, create && cleanCode(m.Code) == "", m.Code, m.Name, token, now, roomJoinOptions{
-			spectating: m.Spectating != nil && *m.Spectating, portraitMaze: m.PortraitMaze,
+			spectating: m.Spectating != nil && *m.Spectating, portraitMaze: m.PortraitMaze, mapSize: m.MapSize,
 		}, onlineRoomIdentity{token: m.PublicToken, action: m.Type, localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
 	case "rename_local":
 		h.renameLocal(c, m, now)

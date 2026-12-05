@@ -26,7 +26,7 @@ test("Dumb difficulty survives rules and saved-roster validation without changin
   assert.equal(restored.localRoom.rules.infinityBotDifficulty, "dumb")
   assert.equal(restored.loadRememberedRoomSetup().roster[1].difficulty, "dumb")
 })
-function boot(storage = new Map(), touchUI = false, mobile = touchUI) {
+function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePointer = mobile) {
   const elements = new Map(),
     toggles = ["rapid", "shield", "laser"].map((weapon) => ({
       dataset: { weaponToggle: weapon },
@@ -55,7 +55,7 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI) {
     mode: "room",
     phase: "menu",
     touchUI,
-    isMobileWeb: () => mobile,
+    isMobileWeb: ({ includeCoarsePointer = true } = {}) => mobile || (includeCoarsePointer && coarsePointer),
     MAX_TANKS: 8,
     POWER: Object.fromEntries(
       ["rapid", "scatter", "shield", "homing", "grenade", "speed", "laser", "cannon", "ghost", "starman"].map(
@@ -905,25 +905,41 @@ test("legacy rules migrate including mobile map preference and omitted future de
   s.localRoom.players = [pilot(), bot()]
   s.persistLocalRoomRules()
   assert.equal(JSON.parse(storage.get("leqra.roomSetup.v2")).version, 2)
-  assert.equal(boot(new Map(), true).s.localRoom.rules.mapSize, "compact")
+  assert.equal(boot(new Map(), true).s.localRoom.rules.mapSize, "phone")
 })
 
-test("portrait defaults to mobile hosts and preserves explicitly saved orientation", () => {
+test("mobile hosts default to portrait Phone and keep their saved size and orientation", () => {
   const { s, storage } = boot(new Map(), true)
   assert.equal(s.localRoom.rules.portraitMaze, true)
-  assert.equal(boot(new Map(), true, false).s.localRoom.rules.portraitMaze, false)
-  assert.equal(boot().s.localRoom.rules.portraitMaze, false)
+  assert.equal(s.localRoom.rules.mapSize, "phone")
+  const touchDesktop = boot(new Map(), true, false, true).s
+  assert.equal(touchDesktop.localRoom.rules.portraitMaze, true)
+  assert.equal(touchDesktop.localRoom.rules.mapSize, "compact")
+  const narrowDesktop = boot(new Map(), true, false).s
+  assert.equal(narrowDesktop.localRoom.rules.portraitMaze, false)
+  assert.equal(narrowDesktop.localRoom.rules.mapSize, "compact")
+  const desktop = boot().s
+  assert.equal(desktop.localRoom.rules.portraitMaze, false)
+  assert.equal(desktop.localRoom.rules.mapSize, "large")
   s.localRoom.players = [pilot(), bot()]
-  assert.equal(s.selectRoomSetting("mapSize", "phone"), true)
   assert.equal(s.selectRoomSetting("portraitMaze", false), true)
-  const next = boot(storage, true).s
-  assert.equal(next.localRoom.rules.mapSize, "phone")
-  assert.equal(next.localRoom.rules.portraitMaze, false)
+  for (const mapSize of ["compact", "large"]) {
+    assert.equal(s.selectRoomSetting("mapSize", mapSize), true)
+    const next = boot(storage, true).s
+    assert.equal(next.localRoom.rules.mapSize, mapSize)
+    assert.equal(next.localRoom.rules.portraitMaze, false)
+  }
   const v2 = JSON.parse(storage.get("leqra.roomSetup.v2"))
-  delete v2.modes[v2.selectedMode].portraitMaze
+  const rules = v2.modes[v2.selectedMode]
+  delete rules.portraitMaze
+  delete rules.mapSize
   storage.set("leqra.roomSetup.v2", JSON.stringify(v2))
-  assert.equal(boot(storage, true).s.localRoom.rules.portraitMaze, true)
-  assert.equal(boot(storage).s.localRoom.rules.portraitMaze, false)
+  const mobileWithoutSavedSize = boot(storage, true).s.localRoom.rules
+  assert.equal(mobileWithoutSavedSize.portraitMaze, true)
+  assert.equal(mobileWithoutSavedSize.mapSize, "phone")
+  const desktopWithoutSavedSize = boot(storage).s.localRoom.rules
+  assert.equal(desktopWithoutSavedSize.portraitMaze, false)
+  assert.equal(desktopWithoutSavedSize.mapSize, "large")
 })
 
 test("old all-pickup rooms gain Starman while custom and current disabled choices stay disabled", () => {
@@ -1100,7 +1116,7 @@ test("denied storage reads use device defaults and an invalid selected profile d
   denied.get = () => {
     throw Error("Storage access denied")
   }
-  assert.equal(boot(denied, true).s.localRoom.rules.mapSize, "compact")
+  assert.equal(boot(denied, true).s.localRoom.rules.mapSize, "phone")
   const rules = { ...boot().s.defaultModeRules("koth"), scoreTarget: 66 },
     storage = new Map([
       [

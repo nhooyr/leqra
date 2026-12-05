@@ -397,13 +397,14 @@ private struct ServerProtocolMetadata: Decodable {
 
     public func connectRoom(
         baseURL: URL, name: String, code: String? = nil, spectating: Bool = false, publicToken: String? = nil,
-        portraitMaze: Bool = false
+        portraitMaze: Bool = false, mapSize: String? = nil
     ) {
         var join: [String: Any] = ["type": code?.isEmpty == false ? "join" : "create", "name": name]
         if let code, !code.isEmpty { join["code"] = code }
         join["spectating"] = spectating
         join["publicToken"] = publicToken
         join["portraitMaze"] = portraitMaze
+        join["mapSize"] = mapSize
         begin(baseURL: baseURL, infinity: false, join: join)
     }
 

@@ -78,14 +78,16 @@ func TestPortraitMazeIsHostOwnedAndBroadcast(t *testing.T) {
 	}
 }
 
-func TestPortraitMazePreferenceAppliesOnlyWhenCreatingRoom(t *testing.T) {
+func TestMazePreferencesApplyOnlyWhenCreatingRoom(t *testing.T) {
 	for _, scenario := range []struct {
-		name, kind, code string
-		portrait         bool
+		name, kind, code  string
+		mapSize, wantSize string
+		portrait          bool
 	}{
-		{"mobile creates random room", "create", "", true},
-		{"mobile creates named room", "join", "portrait-room", true},
-		{"desktop creates named room", "join", "landscape-room", false},
+		{"mobile creates random room", "create", "", "phone", "phone", true},
+		{"mobile creates named room", "join", "portrait-room", "phone", "phone", true},
+		{"mobile uses saved landscape compact", "join", "compact-room", "compact", "compact", false},
+		{"desktop creates named room", "join", "landscape-room", "", "large", false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			h := newHub(4)
@@ -93,18 +95,29 @@ func TestPortraitMazePreferenceAppliesOnlyWhenCreatingRoom(t *testing.T) {
 			h.addClient(host)
 			h.addClient(guest)
 			action(t, h, host, map[string]any{
-				"type": scenario.kind, "code": scenario.code, "name": "HOST", "portraitMaze": scenario.portrait,
+				"type": scenario.kind, "code": scenario.code, "name": "HOST",
+				"mapSize": scenario.mapSize, "portraitMaze": scenario.portrait,
 			})
 			r := host.room
-			if r == nil || r.Game.Rules.PortraitMaze != scenario.portrait {
-				t.Fatalf("new room did not use the host's portrait setting: %v", drain(host))
+			if r == nil || r.Game.Rules.PortraitMaze != scenario.portrait || r.Game.Rules.MapSize != scenario.wantSize {
+				t.Fatalf("new room did not use the host's maze settings: %v", drain(host))
 			}
 			action(t, h, guest, map[string]any{
-				"type": "join", "code": r.Code, "name": "GUEST", "portraitMaze": !scenario.portrait,
+				"type": "join", "code": r.Code, "name": "GUEST", "mapSize": "ultrawide", "portraitMaze": !scenario.portrait,
 			})
-			if guest.room != r || r.Game.Rules.PortraitMaze != scenario.portrait {
-				t.Fatalf("joining changed the room's portrait setting: %v", drain(guest))
+			if guest.room != r || r.Game.Rules.PortraitMaze != scenario.portrait || r.Game.Rules.MapSize != scenario.wantSize {
+				t.Fatalf("joining changed the room's maze settings: %v", drain(guest))
 			}
 		})
+	}
+}
+
+func TestCreatingRoomRejectsInvalidInitialMapSize(t *testing.T) {
+	h := newHub(4)
+	host := fakeClient()
+	h.addClient(host)
+	action(t, h, host, map[string]any{"type": "create", "name": "HOST", "mapSize": "enormous"})
+	if host.room != nil || len(h.rooms) != 0 || !hasError(host, "bad_rules") {
+		t.Fatal("an invalid initial map size must not create a room")
 	}
 }

@@ -2,11 +2,11 @@ import Foundation
 
 extension RoomRules {
     /// The shared room/transport defaults remain the Go server's Large map.
-    /// Only a fresh touch-device local room starts on the Compact maze.
-    public static func localDefaults(mode: String = "elimination", portraitMaze: Bool = false) -> RoomRules {
+    /// Fresh mobile rooms start with the Phone maze in portrait.
+    public static func localDefaults(mode: String = "elimination", mobile: Bool = false) -> RoomRules {
         var rules = modeDefaults(mode)
-        rules.mapSize = "compact"
-        rules.portraitMaze = portraitMaze
+        rules.mapSize = mobile ? "phone" : "compact"
+        rules.portraitMaze = mobile
         return rules
     }
 

@@ -72,7 +72,7 @@ class NativeNetworkIntegrationTest {
     }
 
     @Test
-    fun mobileCreationUsesPortraitAndJoiningPreservesHostMazeOrientation() {
+    fun mobileCreationUsesPhoneMazeDefaultsAndJoiningPreservesHostRules() {
         val origin = server()
         val hostContext = isolatedAccountContext()
         val guestContext = isolatedAccountContext()
@@ -92,16 +92,21 @@ class NativeNetworkIntegrationTest {
         try {
             main { host.connectRoom(origin, "Host$suffix") }
             val published = room(hostEvents)
-            assertTrue(SnapshotDecoder.rules(published.getJSONObject("rules")).portraitMaze)
+            val hostRules = SnapshotDecoder.rules(published.getJSONObject("rules"))
+            assertTrue(hostRules.portraitMaze)
+            assertEquals("phone", hostRules.mapSize)
             main {
                 guest.connectRoom(
                     origin,
                     "Guest$suffix",
                     published.getString("code"),
                     portraitMaze = false,
+                    mapSize = "compact",
                 )
             }
-            assertTrue(SnapshotDecoder.rules(room(guestEvents).getJSONObject("rules")).portraitMaze)
+            val joinedRules = SnapshotDecoder.rules(room(guestEvents).getJSONObject("rules"))
+            assertTrue(joinedRules.portraitMaze)
+            assertEquals("phone", joinedRules.mapSize)
         } finally {
             main {
                 host.close()

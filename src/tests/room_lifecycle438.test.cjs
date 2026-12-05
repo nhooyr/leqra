@@ -53,6 +53,7 @@ function boot() {
     save: noop,
     localMatchStats: null,
     localRoom: { players: [], self: 0, rules: { portraitMaze: false } },
+    isMobileWeb: () => false,
     online: {
       connected: false,
       connecting: false,

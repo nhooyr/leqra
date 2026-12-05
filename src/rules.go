@@ -60,9 +60,7 @@ func validateRules(r MatchRules) error {
 	if !r.Infinity && r.Mode == "ctf" && r.TeamMode != "teams" {
 		return errors.New("Capture the Flag requires two numbered teams, not Free-for-all.")
 	}
-	switch r.MapSize {
-	case "compact", "phone", "standard", "large", "huge", "giant", "ultrawide":
-	default:
+	if !validMapSize(r.MapSize) {
 		return errors.New("Choose a valid map size.")
 	}
 	max := 20
@@ -115,6 +113,15 @@ func validateRules(r MatchRules) error {
 	}
 	return nil
 }
+func validMapSize(size string) bool {
+	switch size {
+	case "compact", "phone", "standard", "large", "huge", "giant", "ultrawide":
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *Game) mapDimensions() (int, int) {
 	rules := g.settings()
 	cols, rows := 9, 8

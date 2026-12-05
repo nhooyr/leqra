@@ -146,6 +146,7 @@ class NativeNetworkClient(
         code: String? = null,
         spectating: Boolean = false,
         portraitMaze: Boolean = true,
+        mapSize: String = "phone",
     ) {
         val join =
             JSONObject()
@@ -153,6 +154,7 @@ class NativeNetworkClient(
                 .put("name", name)
                 .put("spectating", spectating)
                 .put("portraitMaze", portraitMaze)
+                .put("mapSize", mapSize)
                 .put(
                     "publicToken",
                     store.selected(origin, 0)?.takeUnless { it.registrationPending }?.key,

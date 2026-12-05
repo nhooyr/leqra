@@ -3494,7 +3494,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun mobileMazeDefaultsRespectSavedLandscapeChoice() {
+    fun mobileMazeDefaultsRespectSavedSizeAndOrientation() {
         val activity = launch()
         try {
             main {
@@ -3503,8 +3503,9 @@ class MainActivityTest {
                     "A fresh mobile host defaults to portrait mazes",
                     session.rules.portraitMaze,
                 )
+                assertEquals("phone", session.rules.mapSize)
                 session.selectMode("elimination")
-                session.changeRules(session.rules.copy(mapSize = "phone", portraitMaze = false))
+                session.changeRules(session.rules.copy(mapSize = "compact", portraitMaze = false))
             }
         } finally {
             main { activity.finish() }
@@ -3517,7 +3518,7 @@ class MainActivityTest {
                     "Saved landscape rules override the mobile default",
                     state(returning).rules.portraitMaze,
                 )
-                assertEquals("phone", state(returning).rules.mapSize)
+                assertEquals("compact", state(returning).rules.mapSize)
             }
         } finally {
             main { returning.finish() }

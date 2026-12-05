@@ -139,8 +139,10 @@ final class NativeRoomTests: XCTestCase {
             default: break
             }
         }
-        client.connectRoom(baseURL: base, name: roomName)
+        client.connectRoom(baseURL: base, name: roomName, portraitMaze: true, mapSize: "phone")
         try await waitFor { room != nil && welcome != nil || !errors.isEmpty }
+        XCTAssertEqual(room?.rules.mapSize, "phone")
+        XCTAssertEqual(room?.rules.portraitMaze, true)
         let identity = try XCTUnwrap(welcome)
         client.send(.add(kind: "bot", name: "BOT " + suffix, difficulty: "easy"))
         try await waitFor { room?.players.contains { $0.kind == "bot" } == true || !errors.isEmpty }
@@ -249,9 +251,13 @@ final class NativeRoomTests: XCTestCase {
         }
         host.connectRoom(baseURL: base, name: hostName)
         try await waitFor { room != nil || !hostErrors.isEmpty }
-        guest.connectRoom(baseURL: base, name: guestName, code: try XCTUnwrap(room?.code), spectating: true)
+        guest.connectRoom(
+            baseURL: base, name: guestName, code: try XCTUnwrap(room?.code), spectating: true,
+            portraitMaze: true, mapSize: "phone")
         try await waitFor { room?.spectators.count == 1 && guestWelcome != nil || !hostErrors.isEmpty }
         XCTAssertEqual(guestWelcome?.spectating, true)
+        XCTAssertEqual(room?.rules.mapSize, "large")
+        XCTAssertEqual(room?.rules.portraitMaze, false)
         guest.send(.spectate(false))
         try await waitFor {
             room?.players.count == 2 && guestWelcome?.spectating == false || !hostErrors.isEmpty

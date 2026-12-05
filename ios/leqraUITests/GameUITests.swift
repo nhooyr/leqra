@@ -237,6 +237,7 @@ final class GameUITests: XCTestCase {
         let rules = app.buttons["Rules"]
         let close = app.buttons["Close Room rules"]
         let portrait = app.switches["Portrait maze"]
+        let size = app.buttons["MAZE SIZE"]
         let discard = app.alerts["Unsaved settings"]
 
         func openRules() {
@@ -247,26 +248,28 @@ final class GameUITests: XCTestCase {
 
         openRules()
         XCTAssertEqual(portrait.value as? String, "1")
+        XCTAssertTrue(size.label.contains("Phone"))
         close.tap()
         XCTAssertFalse(discard.exists)
         XCTAssertFalse(close.exists)
 
         openRules()
         setSwitch(portrait, to: "0")
+        reveal(size, in: app)
+        size.tap()
+        app.buttons["Compact"].tap()
         close.tap()
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.buttons["Keep editing"].tap()
         XCTAssertEqual(portrait.value as? String, "0")
+        XCTAssertTrue(size.label.contains("Compact"))
         close.tap()
         discard.buttons["Discard changes"].tap()
         XCTAssertFalse(close.exists)
 
         openRules()
         XCTAssertEqual(portrait.value as? String, "1")
-        let size = app.buttons["MAZE SIZE"]
-        reveal(size, in: app)
-        size.tap()
-        app.buttons["Phone"].tap()
+        XCTAssertTrue(size.label.contains("Phone"))
         let apply = app.buttons["APPLY RULES"]
         reveal(apply, in: app)
         apply.tap()

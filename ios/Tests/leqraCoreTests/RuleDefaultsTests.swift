@@ -3,19 +3,33 @@ import XCTest
 @testable import leqraCore
 
 final class RuleDefaultsTests: XCTestCase {
-    func testFreshTouchRoomUsesCompactWithoutChangingTransportDefaults() {
+    func testFreshMobileRoomUsesPortraitPhoneWithoutChangingDesktopOrTransportDefaults() {
         XCTAssertEqual(RoomRules().mapSize, "large")
         XCTAssertFalse(RoomRules().portraitMaze)
+        XCTAssertEqual(RoomRules.localDefaults().mapSize, "compact")
         XCTAssertFalse(RoomRules.localDefaults().portraitMaze)
-        let rules = RoomRules.localDefaults(portraitMaze: true)
+        let rules = RoomRules.localDefaults(mobile: true)
         XCTAssertTrue(rules.portraitMaze)
-        XCTAssertEqual(rules.mapSize, "compact")
+        XCTAssertEqual(rules.mapSize, "phone")
         XCTAssertEqual(rules.mode, "elimination")
         let arena = FixedArena(rules: rules, name: "SNOW FOX", colorIndex: 0, botCount: 0, seed: 42)
-        XCTAssertEqual(arena.world.cols, 7)
-        XCTAssertEqual(arena.world.rows, 7)
-        XCTAssertEqual(arena.world.width, 7 * 84)
-        XCTAssertEqual(arena.world.height, 7 * 84)
+        XCTAssertEqual(arena.world.cols, 6)
+        XCTAssertEqual(arena.world.rows, 10)
+        XCTAssertEqual(arena.world.width, 6 * 84)
+        XCTAssertEqual(arena.world.height, 10 * 84)
+    }
+
+    func testExplicitMazePreferencesSurviveModeChangesAndRuleResets() throws {
+        for size in ["compact", "large"] {
+            var rules = RoomRules.localDefaults(mobile: true)
+            rules.mapSize = size
+            rules.portraitMaze = false
+            let saved = try JSONDecoder().decode(RoomRules.self, from: JSONEncoder().encode(rules))
+            for configured in [saved, saved.selectingMode("ctf"), saved.restoringModeDefaults()] {
+                XCTAssertEqual(configured.mapSize, size)
+                XCTAssertFalse(configured.portraitMaze)
+            }
+        }
     }
 
     func testEachModeLoadsItsWebTargetsTimersAndFormat() {

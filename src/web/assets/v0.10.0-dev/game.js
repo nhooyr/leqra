@@ -9458,7 +9458,10 @@
     request = {
       ...request,
       ...(!reconnecting && request.type === "join" && !request.token && !request.spectating
-        ? { portraitMaze: localRoom.rules.portraitMaze }
+        ? {
+            portraitMaze: localRoom.rules.portraitMaze,
+            ...(isMobileWeb({ includeCoarsePointer: false }) ? { mapSize: localRoom.rules.mapSize } : {}),
+          }
         : {}),
       publicToken: window.leqraIdentity?.token?.() || undefined,
       independentAccounts: true,
@@ -12210,8 +12213,9 @@
   }
   function defaultLocalRoomRules() {
     const rules = defaultModeRules()
-    if (touchUI) rules.mapSize = "compact"
     rules.portraitMaze = isMobileWeb()
+    if (isMobileWeb({ includeCoarsePointer: false })) rules.mapSize = "phone"
+    else if (touchUI) rules.mapSize = "compact"
     return rules
   }
   const LOCAL_RULES_KEY = "leqra.roomRules.v1",
@@ -12273,7 +12277,12 @@
     return roster
   }
   function restoreRoomRules(defaults, raw, legacyPickups) {
-    const rules = validateRoomRules({ ...defaults, portraitMaze: isMobileWeb(), ...raw })
+    const rules = validateRoomRules({
+      ...defaults,
+      portraitMaze: isMobileWeb(),
+      ...(isMobileWeb({ includeCoarsePointer: false }) ? { mapSize: "phone" } : {}),
+      ...raw,
+    })
     // An old room with every pickup enabled keeps that behavior. Preserve explicit subsets.
     if (legacyPickups && rules.weapons.length === 9 && !rules.weapons.includes("starman"))
       rules.weapons.push("starman")
@@ -14248,13 +14257,13 @@
       "<br>Use Controls menu to change keys.</div>"
     return html
   }
-  function isMobileWeb() {
+  function isMobileWeb({ includeCoarsePointer = true } = {}) {
     return (
       IOS_WEBKIT ||
       /Android|Mobile/i.test(UA) ||
       navigator.userAgentData?.mobile === true ||
       navigator.userAgentData?.platform === "Android" ||
-      window.matchMedia?.("(pointer: coarse)").matches
+      (includeCoarsePointer && window.matchMedia?.("(pointer: coarse)").matches)
     )
   }
   function syncControlIdentities() {
