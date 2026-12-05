@@ -199,7 +199,8 @@ struct RulesEditor: View {
                 menu(
                     "MAZE SIZE", value: $rules.mapSize,
                     choices: [
-                        ("compact", "Compact"), ("standard", "Standard"), ("large", "Large"),
+                        ("compact", "Compact"), ("phone", "Phone"), ("standard", "Standard"),
+                        ("large", "Large"),
                         ("huge", "Huge"), ("giant", "Giant"), ("ultrawide", "Ultrawide"),
                     ]
                 ).disabled(rules.infinity)

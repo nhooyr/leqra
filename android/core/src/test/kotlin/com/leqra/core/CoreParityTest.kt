@@ -453,9 +453,7 @@ class CoreParityTest {
 
     @Test
     fun everyFiniteMazeSizeAndOrientationIsConnected() {
-        for (size in
-            listOf("compact", "standard", "large", "huge", "giant", "ultrawide")) for (portrait in
-            listOf(false, true)) {
+        for (size in RoomRules.mapSizes) for (portrait in listOf(false, true)) {
             val rules =
                 RoomRules.localDefaults().apply {
                     mapSize = size
@@ -463,6 +461,11 @@ class CoreParityTest {
                 }
             val a = FixedArena(rules, "PILOT", 0, 0, seed = 42)
             val w = a.world
+            if (size == "phone") {
+                assertEquals(if (portrait) 6 else 10, w.cols)
+                assertEquals(if (portrait) 10 else 6, w.rows)
+                assertEquals(3, a.snapshot.pickups.size)
+            }
             val queue = mutableListOf(0)
             val visited = mutableSetOf(0)
             var head = 0

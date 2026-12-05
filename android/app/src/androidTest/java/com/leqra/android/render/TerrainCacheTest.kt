@@ -41,15 +41,7 @@ class TerrainCacheTest {
         val image = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         try {
-            for (size in
-                listOf(
-                    "compact",
-                    "standard",
-                    "large",
-                    "huge",
-                    "giant",
-                    "ultrawide",
-                )) for (portrait in listOf(false, true)) {
+            for (size in RoomRules.mapSizes) for (portrait in listOf(false, true)) {
                 val rules =
                     RoomRules.localDefaults("elimination").apply {
                         mapSize = size

@@ -60,7 +60,9 @@ func validateRules(r MatchRules) error {
 	if !r.Infinity && r.Mode == "ctf" && r.TeamMode != "teams" {
 		return errors.New("Capture the Flag requires two numbered teams, not Free-for-all.")
 	}
-	if r.MapSize != "compact" && r.MapSize != "standard" && r.MapSize != "large" && r.MapSize != "huge" && r.MapSize != "giant" && r.MapSize != "ultrawide" {
+	switch r.MapSize {
+	case "compact", "phone", "standard", "large", "huge", "giant", "ultrawide":
+	default:
 		return errors.New("Choose a valid map size.")
 	}
 	max := 20
@@ -119,6 +121,8 @@ func (g *Game) mapDimensions() (int, int) {
 	switch rules.MapSize {
 	case "compact":
 		cols, rows = 7, 7
+	case "phone":
+		cols, rows = 10, 6
 	case "large":
 		cols, rows = 12, 10
 	case "huge":
@@ -142,7 +146,7 @@ func pickupCap(cols, rows int) int {
 	return int(math.Round(float64(cols*rows) / 9.8))
 }
 
-// One more starting pickup for each supported size tier (2 through 7).
+// One more starting pickup for each maze area tier (2 through 7).
 func startingPickups(cols, rows int) int {
 	area := cols * rows
 	if area <= 0 {

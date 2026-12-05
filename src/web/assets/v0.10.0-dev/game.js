@@ -9457,6 +9457,9 @@
     }
     request = {
       ...request,
+      ...(!reconnecting && request.type === "join" && !request.token && !request.spectating
+        ? { portraitMaze: localRoom.rules.portraitMaze }
+        : {}),
       publicToken: window.leqraIdentity?.token?.() || undefined,
       independentAccounts: true,
       ...localProof,
@@ -12202,6 +12205,7 @@
   function defaultLocalRoomRules() {
     const rules = defaultModeRules()
     if (touchUI) rules.mapSize = "compact"
+    rules.portraitMaze = isMobileWeb()
     return rules
   }
   const LOCAL_RULES_KEY = "leqra.roomRules.v1",
@@ -12263,7 +12267,7 @@
     return roster
   }
   function restoreRoomRules(defaults, raw, legacyPickups) {
-    const rules = validateRoomRules({ ...defaults, ...raw })
+    const rules = validateRoomRules({ ...defaults, portraitMaze: isMobileWeb(), ...raw })
     // An old room with every pickup enabled keeps that behavior. Preserve explicit subsets.
     if (legacyPickups && rules.weapons.length === 9 && !rules.weapons.includes("starman"))
       rules.weapons.push("starman")
@@ -12488,7 +12492,7 @@
       !r ||
       !["elimination", "ctf", "koth", "survival"].includes(r.mode) ||
       !["teams", "ffa"].includes(r.teamMode) ||
-      !["compact", "standard", "large", "huge", "giant", "ultrawide"].includes(r.mapSize) ||
+      !["compact", "phone", "standard", "large", "huge", "giant", "ultrawide"].includes(r.mapSize) ||
       !["superfast", "fast", "normal", "slow", "off"].includes(r.pickupRate)
     )
       throw Error("Choose valid mode, format, map and power-up settings.")
@@ -12575,6 +12579,7 @@
   }
   const MAZE_SIZES = {
     compact: [7, 7],
+    phone: [10, 6],
     standard: [9, 8],
     large: [12, 10],
     huge: [14, 12],
@@ -13351,7 +13356,7 @@
           m.name +
           "</span></button>",
       ).join("") +
-      '</div><p class="room-mode-notice" id="roomModeNotice" role="status" tabindex="-1" hidden></p><p class="room-mode-help" id="roomModeDescription"></p><div class="room-setup-fields" id="roomSetupFields"><label for="roomTeamMode">BATTLE FORMAT</label><select id="roomTeamMode" aria-describedby="roomFormatHelp roomModeNotice"><option value="ffa">Free-for-all</option><option value="teams">Teams</option></select><p class="room-mode-help" id="roomFormatHelp" hidden></p><label id="roomMapSizeLabel" for="roomMapSize">MAP SIZE</label><select id="roomMapSize" aria-describedby="roomModeNotice"><option value="compact">Compact, 7 × 7</option><option value="standard">Standard, 9 × 8</option><option value="large">Large, 12 × 10</option><option value="huge">Huge, 14 × 12</option><option value="giant">Giant, 16 × 14</option><option value="ultrawide">Ultra Wide, 24 × 14</option></select>' +
+      '</div><p class="room-mode-notice" id="roomModeNotice" role="status" tabindex="-1" hidden></p><p class="room-mode-help" id="roomModeDescription"></p><div class="room-setup-fields" id="roomSetupFields"><label for="roomTeamMode">BATTLE FORMAT</label><select id="roomTeamMode" aria-describedby="roomFormatHelp roomModeNotice"><option value="ffa">Free-for-all</option><option value="teams">Teams</option></select><p class="room-mode-help" id="roomFormatHelp" hidden></p><label id="roomMapSizeLabel" for="roomMapSize">MAP SIZE</label><select id="roomMapSize" aria-describedby="roomModeNotice"><option value="compact">Compact, 7 × 7</option><option value="phone">Phone</option><option value="standard">Standard, 9 × 8</option><option value="large">Large, 12 × 10</option><option value="huge">Huge, 14 × 12</option><option value="giant">Giant, 16 × 14</option><option value="ultrawide">Ultra Wide, 24 × 14</option></select>' +
       '<label class="check-label" id="roomPortraitLabel"><input id="roomPortraitMaze" type="checkbox" aria-describedby="roomPortraitHelp roomModeNotice">Portrait maze</label><p class="room-mode-help" id="roomPortraitHelp"></p></div>'
     toolbar.before(picker)
     $("roomTeamMode").onchange = (e) => selectRoomSetting("teamMode", e.target.value)

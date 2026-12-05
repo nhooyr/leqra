@@ -1075,7 +1075,7 @@ class MainActivityTest {
                 panelViews()
                     .filterIsInstance<android.widget.Spinner>()
                     .single { it.contentDescription == "MAP SIZE" }
-                    .setSelection(4)
+                    .setSelection(RoomRules.mapSizes.indexOf("giant"))
             }
             SystemClock.sleep(150)
             main {
@@ -3490,6 +3490,37 @@ class MainActivityTest {
             screenshot("countdown-badges")
         } finally {
             main { activity.finish() }
+        }
+    }
+
+    @Test
+    fun mobileMazeDefaultsRespectSavedLandscapeChoice() {
+        val activity = launch()
+        try {
+            main {
+                val session = state(activity)
+                assertTrue(
+                    "A fresh mobile host defaults to portrait mazes",
+                    session.rules.portraitMaze,
+                )
+                session.selectMode("elimination")
+                session.changeRules(session.rules.copy(mapSize = "phone", portraitMaze = false))
+            }
+        } finally {
+            main { activity.finish() }
+        }
+        val returning = startActivity()
+        try {
+            awaitWindowFocus(returning, false)
+            main {
+                assertFalse(
+                    "Saved landscape rules override the mobile default",
+                    state(returning).rules.portraitMaze,
+                )
+                assertEquals("phone", state(returning).rules.mapSize)
+            }
+        } finally {
+            main { returning.finish() }
         }
     }
 

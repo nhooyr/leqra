@@ -414,7 +414,9 @@ func (h *Hub) publishRoom(c *Client, m clientMessage, now time.Time) {
 			names = append(names, cleanName(seat.Name))
 		}
 	}
-	h.joinRoom(c, code == "", code, cleanName(m.Roster[0].Name), "", now, m.Roster[0].Spectating, true, onlineRoomIdentity{token: m.PublicToken, names: names, action: "publish", localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
+	h.joinRoom(c, code == "", code, cleanName(m.Roster[0].Name), "", now, roomJoinOptions{
+		spectating: m.Roster[0].Spectating, deferInitialState: true,
+	}, onlineRoomIdentity{token: m.PublicToken, names: names, action: "publish", localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
 	if c.room == nil {
 		return
 	}

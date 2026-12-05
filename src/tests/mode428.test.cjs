@@ -659,6 +659,15 @@ test("portrait changes rectangular geometry, keeps square previews, and survives
   assert.match($("roomPortraitHelp").textContent, /Compact is square/)
 })
 
+test("the Phone maze is selectable in both orientations", () => {
+  const { s } = boot()
+  assert.equal(s.selectRoomSetting("mapSize", "phone"), true)
+  assert.deepEqual(Array.from(s.mapDimensions()), [10, 6])
+  assert.equal(s.selectRoomSetting("portraitMaze", true), true)
+  assert.deepEqual(Array.from(s.mapDimensions()), [6, 10])
+  assert.match(declaration("initRoomModePicker"), /<option value="phone">Phone<\/option>/)
+})
+
 test("online portrait checkbox reflects only accepted rules and stays read-only for guests", () => {
   const { s, $ } = boot({ online: true }),
     checkbox = $("roomPortraitMaze")

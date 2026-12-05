@@ -10,7 +10,7 @@ var sizeCases38 = []struct {
 	name                   string
 	cols, rows, start, cap int
 }{
-	{"compact", 7, 7, 2, 5}, {"standard", 9, 8, 3, 7}, {"large", 12, 10, 4, 12}, {"huge", 14, 12, 5, 17}, {"giant", 16, 14, 6, 23}, {"ultrawide", 24, 14, 7, 34},
+	{"compact", 7, 7, 2, 5}, {"phone", 10, 6, 3, 6}, {"standard", 9, 8, 3, 7}, {"large", 12, 10, 4, 12}, {"huge", 14, 12, 5, 17}, {"giant", 16, 14, 6, 23}, {"ultrawide", 24, 14, 7, 34},
 }
 
 func Test38SizesAndPickupCounts(t *testing.T) {

@@ -2338,7 +2338,7 @@ class MainActivity : Activity() {
         }
         select(
             "MAP SIZE",
-            listOf("compact", "standard", "large", "huge", "giant", "ultrawide"),
+            RoomRules.mapSizes,
             draft.mapSize,
             enabled = !draft.infinity,
         ) {

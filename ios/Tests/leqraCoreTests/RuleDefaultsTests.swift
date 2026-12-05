@@ -5,7 +5,10 @@ import XCTest
 final class RuleDefaultsTests: XCTestCase {
     func testFreshTouchRoomUsesCompactWithoutChangingTransportDefaults() {
         XCTAssertEqual(RoomRules().mapSize, "large")
-        let rules = RoomRules.localDefaults()
+        XCTAssertFalse(RoomRules().portraitMaze)
+        XCTAssertFalse(RoomRules.localDefaults().portraitMaze)
+        let rules = RoomRules.localDefaults(portraitMaze: true)
+        XCTAssertTrue(rules.portraitMaze)
         XCTAssertEqual(rules.mapSize, "compact")
         XCTAssertEqual(rules.mode, "elimination")
         let arena = FixedArena(rules: rules, name: "SNOW FOX", colorIndex: 0, botCount: 0, seed: 42)

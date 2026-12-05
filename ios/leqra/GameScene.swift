@@ -94,6 +94,8 @@ final class GameScene: SKScene {
             && imageBounds.insetBy(dx: -0.5, dy: -0.5).contains(worldViewport)
         return controlLabelProbe
             + ",viewportBottom=\(worldViewport.minY),viewportHeight=\(worldViewport.height),mapCoversViewport=\(covered ? 1 : 0)"
+            + ",mazeCols=\(fixedWorld?.cols ?? 0),mazeRows=\(fixedWorld?.rows ?? 0)"
+            + ",mazeWidth=\((fixedWorld?.width ?? 0) * zoom),mazeHeight=\((fixedWorld?.height ?? 0) * zoom)"
     }
     private let emptyFireProbe = ProcessInfo.processInfo.arguments.contains("--probe-empty-fire-feedback")
     private(set) var layoutMode: LayoutMode = .infinity

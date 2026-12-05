@@ -534,11 +534,16 @@ func (h *Hub) kick(c *Client, target *int, member uint64, now time.Time) {
 // Called only while Hub.mu is held. Lookup, optional creation, and assigning the
 // first pilot are one transaction, including concurrent joins for the same code.
 func (h *Hub) join(c *Client, create bool, code, name, token string, now time.Time, spectate ...bool) {
-	h.joinRoom(c, create, code, name, token, now, len(spectate) > 0 && spectate[0], false)
+	h.joinRoom(c, create, code, name, token, now, roomJoinOptions{spectating: len(spectate) > 0 && spectate[0]})
+}
+
+type roomJoinOptions struct {
+	spectating, deferInitialState, portraitMaze bool
 }
 
 // Publishing imports rules and all seats before the first room/state packets.
-func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now time.Time, spectating, deferInitialState bool, identity ...onlineRoomIdentity) {
+func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now time.Time, options roomJoinOptions, identity ...onlineRoomIdentity) {
+	spectating := options.spectating
 	if c.accountRevoked {
 		c.enqueue(accountRevokedPacket())
 		return
@@ -614,6 +619,7 @@ func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now tim
 			return
 		}
 		r = &Room{Code: code, Host: -1, Game: newGame(int64(binary.LittleEndian.Uint64(seed[:]))), LastAction: now}
+		r.Game.Rules.PortraitMaze = options.portraitMaze
 		created = true
 		// Publish only after allocating the pilot below; failures leave no orphan.
 	}
@@ -780,7 +786,7 @@ func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now tim
 		welcome["localPublicToken"] = c.localOwnerToken
 	}
 	c.enqueue(welcome)
-	if !deferInitialState {
+	if !options.deferInitialState {
 		h.broadcastRoom(r)
 		h.sendState(c, r)
 	}
@@ -798,6 +804,7 @@ type clientMessage struct {
 	SpectatorMember uint64 `json:"spectatorMember"`
 
 	Rules               *MatchRules `json:"rules"`
+	PortraitMaze        bool        `json:"portraitMaze"`
 	PlayerID            *int        `json:"player"`
 	Kind                string      `json:"kind"`
 	Difficulty          string      `json:"difficulty"`
@@ -937,10 +944,15 @@ func (h *Hub) handle(c *Client, data []byte, now time.Time) error {
 		h.configureRoom(c, m, now)
 	case "kick":
 		h.kick(c, m.Target, m.Member, now)
-	case "create":
-		h.joinRoom(c, cleanCode(m.Code) == "", m.Code, m.Name, "", now, m.Spectating != nil && *m.Spectating, false, onlineRoomIdentity{token: m.PublicToken, action: m.Type, localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
-	case "join":
-		h.joinRoom(c, false, m.Code, m.Name, m.Token, now, m.Spectating != nil && *m.Spectating, false, onlineRoomIdentity{token: m.PublicToken, action: m.Type, localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
+	case "create", "join":
+		create := m.Type == "create"
+		token := m.Token
+		if create {
+			token = ""
+		}
+		h.joinRoom(c, create && cleanCode(m.Code) == "", m.Code, m.Name, token, now, roomJoinOptions{
+			spectating: m.Spectating != nil && *m.Spectating, portraitMaze: m.PortraitMaze,
+		}, onlineRoomIdentity{token: m.PublicToken, action: m.Type, localToken: m.LocalPublicToken, localNew: m.LocalNewAccount, independent: m.IndependentAccounts})
 	case "rename_local":
 		h.renameLocal(c, m, now)
 	case "rename":

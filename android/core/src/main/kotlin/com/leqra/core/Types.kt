@@ -327,7 +327,24 @@ data class RoomRules(
     var teamNames: List<String> = listOf("Team 1", "Team 2", "Team 3", "Team 4"),
     var teamColors: List<Int> = listOf(0, 1, 2, 3),
 ) {
+    fun mazeDimensions(): Pair<Int, Int> {
+        val (cols, rows) = dimensions[mapSize] ?: dimensions.getValue("standard")
+        return if (portraitMaze) rows to cols else cols to rows
+    }
+
     companion object {
+        private val dimensions =
+            mapOf(
+                "compact" to (7 to 7),
+                "phone" to (10 to 6),
+                "standard" to (9 to 8),
+                "large" to (12 to 10),
+                "huge" to (14 to 12),
+                "giant" to (16 to 14),
+                "ultrawide" to (24 to 14),
+            )
+        val mapSizes: List<String> = dimensions.keys.toList()
+
         fun modeDefaults(mode: String = "elimination") =
             RoomRules(
                 infinity = mode == "infinity",

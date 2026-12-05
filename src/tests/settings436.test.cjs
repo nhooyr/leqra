@@ -26,7 +26,7 @@ test("Dumb difficulty survives rules and saved-roster validation without changin
   assert.equal(restored.localRoom.rules.infinityBotDifficulty, "dumb")
   assert.equal(restored.loadRememberedRoomSetup().roster[1].difficulty, "dumb")
 })
-function boot(storage = new Map(), touchUI = false) {
+function boot(storage = new Map(), touchUI = false, mobile = touchUI) {
   const elements = new Map(),
     toggles = ["rapid", "shield", "laser"].map((weapon) => ({
       dataset: { weaponToggle: weapon },
@@ -55,6 +55,7 @@ function boot(storage = new Map(), touchUI = false) {
     mode: "room",
     phase: "menu",
     touchUI,
+    isMobileWeb: () => mobile,
     MAX_TANKS: 8,
     POWER: Object.fromEntries(
       ["rapid", "scatter", "shield", "homing", "grenade", "speed", "laser", "cannon", "ghost", "starman"].map(
@@ -898,12 +899,30 @@ test("legacy rules migrate including mobile map preference and omitted future de
   assert.equal(s.localRoom.rules.mode, "koth")
   assert.equal(s.localRoom.rules.scoreTarget, 88)
   assert.equal(s.localRoom.rules.mapSize, "giant")
-  assert.equal(s.localRoom.rules.portraitMaze, false)
+  assert.equal(s.localRoom.rules.portraitMaze, true)
   assert.equal(s.localRoom.rules.respawnSeconds, 3)
   s.localRoom.players = [pilot(), bot()]
   s.persistLocalRoomRules()
   assert.equal(JSON.parse(storage.get("leqra.roomSetup.v2")).version, 2)
   assert.equal(boot(new Map(), true).s.localRoom.rules.mapSize, "compact")
+})
+
+test("portrait defaults to mobile hosts and preserves explicitly saved orientation", () => {
+  const { s, storage } = boot(new Map(), true)
+  assert.equal(s.localRoom.rules.portraitMaze, true)
+  assert.equal(boot(new Map(), true, false).s.localRoom.rules.portraitMaze, false)
+  assert.equal(boot().s.localRoom.rules.portraitMaze, false)
+  s.localRoom.players = [pilot(), bot()]
+  assert.equal(s.selectRoomSetting("mapSize", "phone"), true)
+  assert.equal(s.selectRoomSetting("portraitMaze", false), true)
+  const next = boot(storage, true).s
+  assert.equal(next.localRoom.rules.mapSize, "phone")
+  assert.equal(next.localRoom.rules.portraitMaze, false)
+  const v2 = JSON.parse(storage.get("leqra.roomSetup.v2"))
+  delete v2.modes[v2.selectedMode].portraitMaze
+  storage.set("leqra.roomSetup.v2", JSON.stringify(v2))
+  assert.equal(boot(storage, true).s.localRoom.rules.portraitMaze, true)
+  assert.equal(boot(storage).s.localRoom.rules.portraitMaze, false)
 })
 
 test("old all-pickup rooms gain Starman while custom and current disabled choices stay disabled", () => {

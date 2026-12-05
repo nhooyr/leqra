@@ -129,9 +129,14 @@ internal class GameSession(context: Context) {
     var mode = prefs.getString("mode", "elimination")!!.takeIf { it in modes } ?: "elimination"
     var rules =
         runCatching {
-            prefs.getString("rules", null)?.let { SnapshotDecoder.rules(JSONObject(it)) }
+            prefs.getString("rules", null)?.let {
+                val stored = JSONObject(it)
+                SnapshotDecoder.rules(stored).apply {
+                    if (!stored.has("portraitMaze")) portraitMaze = true
+                }
+            }
         }
-            .getOrNull() ?: RoomRules.localDefaults(mode)
+            .getOrNull() ?: RoomRules.localDefaults(mode).copy(portraitMaze = true)
     private var savedLocalRules = rules.copy()
     private var savedLocalMode = mode
     private var savedLocalPublic = publicSelected
@@ -1322,7 +1327,9 @@ internal class GameSession(context: Context) {
         pendingLocalJoin = includeLocal
         queuePacket = null
         spectatorAutoEnter = true
-        runCatching { network.connectRoom(server, callsign, code.trim(), spectator) }
+        runCatching {
+            network.connectRoom(server, callsign, code.trim(), spectator, rules.portraitMaze)
+        }
             .onFailure {
                 pendingLocalJoin = false
                 online = false

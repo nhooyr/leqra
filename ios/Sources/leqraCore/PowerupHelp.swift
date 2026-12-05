@@ -16,10 +16,8 @@ public struct PowerupHelp: Sendable {
 
     public init(rules: RoomRules, world: ArenaWorld? = nil, infinity override: Bool? = nil) {
         infinity = override ?? rules.infinity
-        let sizes = [
-            "compact": 49, "standard": 72, "large": 120, "huge": 168, "giant": 224, "ultrawide": 336,
-        ]
-        let area = world.map { $0.cols * $0.rows } ?? sizes[rules.mapSize] ?? 72
+        let (cols, rows) = rules.mazeDimensions
+        let area = world.map { $0.cols * $0.rows } ?? cols * rows
         powerDuration = infinity || area >= 168 ? 15 : 10
         starDuration =
             infinity ? 8 : area >= 336 ? 8 : area >= 224 ? 7 : area >= 168 ? 6 : area >= 120 ? 5 : 4

@@ -80,7 +80,7 @@ final class GameSession: ObservableObject {
     }
     @Published var fullscreen = false
     @Published var weaponsLive = false
-    @Published var localRules = RoomRules.localDefaults()
+    @Published var localRules = RoomRules.localDefaults(portraitMaze: !NativePlatform.isDesktop)
     @Published var localTeam = 0
     @Published var localP2Enabled = false
     @Published var localP2ColorIndex =
@@ -1988,7 +1988,7 @@ final class GameSession: ObservableObject {
         localTeam = 0
         localP2Team = 0
         localP2Enabled = false
-        localRules = RoomRules.localDefaults()
+        localRules = RoomRules.localDefaults(portraitMaze: !NativePlatform.isDesktop)
         localRules.infinity = false
         localBots = []
         savedPresets = []
@@ -2242,7 +2242,7 @@ final class GameSession: ObservableObject {
         } else {
             roomClient.connectRoom(
                 baseURL: url, name: cleanName, code: code, spectating: spectating,
-                publicToken: primary?.publicToken)
+                publicToken: primary?.publicToken, portraitMaze: localRules.portraitMaze)
         }
     }
 

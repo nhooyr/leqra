@@ -3,10 +3,25 @@ import Foundation
 extension RoomRules {
     /// The shared room/transport defaults remain the Go server's Large map.
     /// Only a fresh touch-device local room starts on the Compact maze.
-    public static func localDefaults(mode: String = "elimination") -> RoomRules {
+    public static func localDefaults(mode: String = "elimination", portraitMaze: Bool = false) -> RoomRules {
         var rules = modeDefaults(mode)
         rules.mapSize = "compact"
+        rules.portraitMaze = portraitMaze
         return rules
+    }
+
+    var mazeDimensions: (cols: Int, rows: Int) {
+        let size: (width: Int, height: Int) =
+            switch mapSize {
+            case "compact": (7, 7)
+            case "phone": (10, 6)
+            case "large": (12, 10)
+            case "huge": (14, 12)
+            case "giant": (16, 14)
+            case "ultrawide": (24, 14)
+            default: (9, 8)
+            }
+        return portraitMaze ? (size.height, size.width) : size
     }
 
     public static func modeDefaults(_ mode: String) -> RoomRules {

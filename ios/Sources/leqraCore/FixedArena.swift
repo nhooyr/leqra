@@ -644,13 +644,7 @@ public final class FixedArena {
     }
 
     private func makeWorld() -> ArenaWorld {
-        let sizes = [
-            "compact": (7, 7), "standard": (9, 8), "large": (12, 10), "huge": (14, 12), "giant": (16, 14),
-            "ultrawide": (24, 14),
-        ]
-        let size = sizes[rules.mapSize] ?? (9, 8)
-        let cols = rules.portraitMaze ? size.1 : size.0
-        let rows = rules.portraitMaze ? size.0 : size.1
+        let (cols, rows) = rules.mazeDimensions
         var cells = [UInt8](repeating: 3, count: cols * rows)
         var visited = [Bool](repeating: false, count: cols * rows)
         let start = random(cells.count)

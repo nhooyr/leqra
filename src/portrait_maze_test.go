@@ -46,7 +46,7 @@ func TestPortraitMazeIsHostOwnedAndBroadcast(t *testing.T) {
 		t.Fatal("new rooms must default to landscape")
 	}
 	rules := room.Game.Rules
-	rules.MapSize, rules.PortraitMaze = "standard", true
+	rules.MapSize, rules.PortraitMaze = "phone", true
 	action(t, h, guest, map[string]any{"type": "rules", "rules": rules})
 	if !hasError(guest, "not_host") || room.Game.Rules.PortraitMaze {
 		t.Fatal("guest changed maze orientation")
@@ -60,12 +60,12 @@ func TestPortraitMazeIsHostOwnedAndBroadcast(t *testing.T) {
 		t.Fatalf("guest did not receive room rules: %v", packets)
 	}
 	wireRules := packets[len(packets)-1]["rules"].(map[string]any)
-	if wireRules["portraitMaze"] != true {
+	if wireRules["portraitMaze"] != true || wireRules["mapSize"] != "phone" {
 		t.Fatalf("guest received the wrong maze orientation: %v", wireRules)
 	}
 	readyAll(t, h, clients)
 	action(t, h, host, map[string]any{"type": "start"})
-	if room.Game.World.Cols != 8 || room.Game.World.Rows != 9 {
+	if room.Game.World.Cols != 6 || room.Game.World.Rows != 10 {
 		t.Fatalf("online match used %d × %d", room.Game.World.Cols, room.Game.World.Rows)
 	}
 
@@ -75,5 +75,36 @@ func TestPortraitMazeIsHostOwnedAndBroadcast(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"portraitMaze":"yes"}`), &legacy); err == nil {
 		t.Fatal("non-boolean maze orientation was accepted")
+	}
+}
+
+func TestPortraitMazePreferenceAppliesOnlyWhenCreatingRoom(t *testing.T) {
+	for _, scenario := range []struct {
+		name, kind, code string
+		portrait         bool
+	}{
+		{"mobile creates random room", "create", "", true},
+		{"mobile creates named room", "join", "portrait-room", true},
+		{"desktop creates named room", "join", "landscape-room", false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			h := newHub(4)
+			host, guest := fakeClient(), fakeClient()
+			h.addClient(host)
+			h.addClient(guest)
+			action(t, h, host, map[string]any{
+				"type": scenario.kind, "code": scenario.code, "name": "HOST", "portraitMaze": scenario.portrait,
+			})
+			r := host.room
+			if r == nil || r.Game.Rules.PortraitMaze != scenario.portrait {
+				t.Fatalf("new room did not use the host's portrait setting: %v", drain(host))
+			}
+			action(t, h, guest, map[string]any{
+				"type": "join", "code": r.Code, "name": "GUEST", "portraitMaze": !scenario.portrait,
+			})
+			if guest.room != r || r.Game.Rules.PortraitMaze != scenario.portrait {
+				t.Fatalf("joining changed the room's portrait setting: %v", drain(guest))
+			}
+		})
 	}
 }

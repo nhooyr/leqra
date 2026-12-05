@@ -18,15 +18,6 @@ internal object PowerupHelp {
             "shield",
             "starman",
         )
-    private val mapAreas =
-        mapOf(
-            "compact" to 49,
-            "standard" to 72,
-            "large" to 120,
-            "huge" to 168,
-            "giant" to 224,
-            "ultrawide" to 336,
-        )
 
     fun title(kind: String): String =
         when (kind) {
@@ -37,8 +28,12 @@ internal object PowerupHelp {
             else -> kind.replaceFirstChar(Char::uppercase)
         }
 
-    private fun mapArea(rules: RoomRules, world: ArenaWorld?): Int =
-        world?.let { it.cols * it.rows }?.takeIf { it > 0 } ?: mapAreas[rules.mapSize] ?: 72
+    private fun mapArea(rules: RoomRules, world: ArenaWorld?): Int {
+        val area = world?.let { it.cols * it.rows }?.takeIf { it > 0 }
+        if (area != null) return area
+        val (cols, rows) = rules.mazeDimensions()
+        return cols * rows
+    }
 
     fun duration(rules: RoomRules, world: ArenaWorld? = null): Int =
         if (rules.infinity || mapArea(rules, world) >= 168) 15 else 10

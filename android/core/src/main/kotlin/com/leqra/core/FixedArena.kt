@@ -765,18 +765,7 @@ class FixedArena(
     }
 
     private fun makeWorld(): ArenaWorld {
-        val sizes =
-            mapOf(
-                "compact" to (7 to 7),
-                "standard" to (9 to 8),
-                "large" to (12 to 10),
-                "huge" to (14 to 12),
-                "giant" to (16 to 14),
-                "ultrawide" to (24 to 14),
-            )
-        val size = sizes[rules.mapSize] ?: (9 to 8)
-        val cols = if (rules.portraitMaze) size.second else size.first
-        val rows = if (rules.portraitMaze) size.first else size.second
+        val (cols, rows) = rules.mazeDimensions()
         val cells = IntArray(cols * rows) { 3 }
         val visited = BooleanArray(cells.size)
         val start = random(cells.size)

@@ -72,6 +72,47 @@ class NativeNetworkIntegrationTest {
     }
 
     @Test
+    fun mobileCreationUsesPortraitAndJoiningPreservesHostMazeOrientation() {
+        val origin = server()
+        val hostContext = isolatedAccountContext()
+        val guestContext = isolatedAccountContext()
+        val hostEvents = LinkedBlockingQueue<NetworkEvent>()
+        val guestEvents = LinkedBlockingQueue<NetworkEvent>()
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        lateinit var host: NativeNetworkClient
+        lateinit var guest: NativeNetworkClient
+        fun room(events: LinkedBlockingQueue<NetworkEvent>): JSONObject =
+            (next(events) { it is NetworkEvent.Packet && it.packet.optString("type") == "room" }
+                    as NetworkEvent.Packet)
+                .packet
+        main {
+            host = NativeNetworkClient(EncryptedAccountStore(hostContext), hostEvents::offer)
+            guest = NativeNetworkClient(EncryptedAccountStore(guestContext), guestEvents::offer)
+        }
+        try {
+            main { host.connectRoom(origin, "Host$suffix") }
+            val published = room(hostEvents)
+            assertTrue(SnapshotDecoder.rules(published.getJSONObject("rules")).portraitMaze)
+            main {
+                guest.connectRoom(
+                    origin,
+                    "Guest$suffix",
+                    published.getString("code"),
+                    portraitMaze = false,
+                )
+            }
+            assertTrue(SnapshotDecoder.rules(room(guestEvents).getJSONObject("rules")).portraitMaze)
+        } finally {
+            main {
+                host.close()
+                guest.close()
+            }
+            hostContext.noBackupFilesDir.deleteRecursively()
+            guestContext.noBackupFilesDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun unicodeEquivalentSavedCallsignReauthenticatesItsOriginalAccount() {
         val origin = server()
         val context = isolatedAccountContext()
