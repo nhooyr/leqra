@@ -683,12 +683,14 @@ kbd {
   text-align: center;
   text-shadow: 0 3px 18px rgb(var(--shadow-rgb) / 0.8);
 }
-.announcer .announce-top {
-  font: 10px var(--mono);
-  padding: 8px 13px;
+.announcer :is(.announce-top, .announce-sub) {
   background: color-mix(in srgb, var(--surface-sunken) 90.98%, transparent);
   border: 1px solid rgb(var(--detail-rgb) / 0.149);
   border-radius: 4px;
+}
+.announcer .announce-top {
+  font: 10px var(--mono);
+  padding: 8px 13px;
 }
 .announcer strong {
   font-size: 96px;
@@ -1285,7 +1287,6 @@ body.touch-landscape .announcer .announce-top {
     white-space: nowrap;
   }
   body.touch-ui .mobile-scores {
-    font-size: var(--min-font-size);
     gap: 7px;
   }
   body.touch-ui .bar-right {
