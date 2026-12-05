@@ -495,6 +495,7 @@ class MainActivity : Activity() {
         if (loading || (!playing && previousPlaying)) showScores = false
         val awake = playing && !session.paused
         arena.controlsLayout = playing && !session.spectating
+        arena.phoneMaze = session.rules.mapSize == "phone"
         arena.showControls = awake && dialog == null && !session.spectating
         arena.mouseInputEnabled = awake && dialog == null && session.hasLocalPlayer
         arena.mouseAimEnabled = session.mouseAim

@@ -14,7 +14,7 @@ extension RoomRules {
         let size: (width: Int, height: Int) =
             switch mapSize {
             case "compact": (7, 7)
-            case "phone": (10, 6)
+            case "phone": (9, 7)
             case "large": (12, 10)
             case "huge": (14, 12)
             case "giant": (16, 14)

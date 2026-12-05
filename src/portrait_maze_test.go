@@ -65,7 +65,7 @@ func TestPortraitMazeIsHostOwnedAndBroadcast(t *testing.T) {
 	}
 	readyAll(t, h, clients)
 	action(t, h, host, map[string]any{"type": "start"})
-	if room.Game.World.Cols != 6 || room.Game.World.Rows != 10 {
+	if room.Game.World.Cols != 7 || room.Game.World.Rows != 9 {
 		t.Fatalf("online match used %d × %d", room.Game.World.Cols, room.Game.World.Rows)
 	}
 

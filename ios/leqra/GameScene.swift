@@ -63,6 +63,10 @@ final class GameScene: SKScene {
     private var frozenShowcase: ShowcaseScene?
     private var previewFrame: (snapshot: ArenaSnapshot, localID: Int, maze: InfiniteMaze)?
     private var controlBottomInset: CGFloat = 0
+    private var reservesControlBand = false
+    private var stickControlRadius: CGFloat = 0
+    private var fireControlRadius: CGFloat = 0
+    private static let stickReach: CGFloat = 29
     private var tankScreenPositions: [Int: CGPoint] = [:]
     private var mousePointer: CGPoint?
     private weak var mouseTarget: GameScene?
@@ -82,7 +86,8 @@ final class GameScene: SKScene {
     }
     var directAimProbePoint: CGPoint? { aimTankPosition.map { CGPoint(x: $0.x, y: size.height - $0.y) } }
     var controlLabelProbe: String {
-        "viewWidth=\(size.width),viewHeight=\(size.height),controlBottomInset=\(controlBottomInset),touchControls=\(showsTouchControls ? 1 : 0),controlLabels=\(controls.children.filter { $0 is SKLabelNode }.count),stickBottom=\(stickOrigin.y - 51 - stickKnob.lineWidth / 2),fireBottom=\(fireOrigin.y - 53.5 - fireTrackRing.lineWidth / 2),controlCenterY=\(fireOrigin.y),fireX=\(fireOrigin.x),fireY=\(fireOrigin.y),driveX=\(stickOrigin.x),driveY=\(stickOrigin.y),crosshairX=\(fireCrosshair.position.x),crosshairY=\(-fireCrosshair.position.y)"
+        "viewWidth=\(size.width),viewHeight=\(size.height),controlBottomInset=\(controlBottomInset),touchControls=\(showsTouchControls ? 1 : 0),controlLabels=\(controls.children.filter { $0 is SKLabelNode }.count),stickBottom=\(stickOrigin.y - stickControlRadius),fireBottom=\(fireOrigin.y - fireControlRadius),controlCenterY=\(fireOrigin.y),fireX=\(fireOrigin.x),fireY=\(fireOrigin.y),driveX=\(stickOrigin.x),driveY=\(stickOrigin.y),crosshairX=\(fireCrosshair.position.x),crosshairY=\(-fireCrosshair.position.y)"
+            + ",stickTop=\(stickOrigin.y + stickControlRadius),fireTop=\(fireOrigin.y + fireControlRadius)"
     }
     var layoutProbeValue: String {
         let rect = mapImage.frame
@@ -95,7 +100,7 @@ final class GameScene: SKScene {
         return controlLabelProbe
             + ",viewportBottom=\(worldViewport.minY),viewportHeight=\(worldViewport.height),mapCoversViewport=\(covered ? 1 : 0)"
             + ",mazeCols=\(fixedWorld?.cols ?? 0),mazeRows=\(fixedWorld?.rows ?? 0)"
-            + ",mazeWidth=\((fixedWorld?.width ?? 0) * zoom),mazeHeight=\((fixedWorld?.height ?? 0) * zoom)"
+            + ",mazeWidth=\(imageBounds.width),mazeHeight=\(imageBounds.height),mazeBottom=\(imageBounds.minY)"
     }
     private let emptyFireProbe = ProcessInfo.processInfo.arguments.contains("--probe-empty-fire-feedback")
     private(set) var layoutMode: LayoutMode = .infinity
@@ -416,20 +421,24 @@ final class GameScene: SKScene {
 
     func configureLayout(
         infinity: Bool, landscape: Bool, spectating: Bool = false,
-        showsTouchControls: Bool = true, controlBottomInset: CGFloat = 0
+        showsTouchControls: Bool = true, controlBottomInset: CGFloat = 0, phoneMaze: Bool = false
     ) {
         let mode: LayoutMode = infinity ? .infinity : .fixed
         let changedMode = layoutMode != mode
+        let reservesControlBand =
+            phoneMaze && mode == .fixed && !landscape && !spectating && showsTouchControls
         guard
             layoutMode != mode || self.landscape != landscape
                 || self.spectating != spectating || self.showsTouchControls != showsTouchControls
                 || self.controlBottomInset != controlBottomInset
+                || self.reservesControlBand != reservesControlBand
         else { return }
         layoutMode = mode
         self.landscape = landscape
         self.spectating = spectating
         self.showsTouchControls = showsTouchControls
         self.controlBottomInset = controlBottomInset
+        self.reservesControlBand = reservesControlBand
         controls.isHidden = spectating || !showsTouchControls
         if spectating { resetControls() }
         if changedMode { cachedRegion = nil }
@@ -455,7 +464,14 @@ final class GameScene: SKScene {
     }
 
     private var worldViewport: CGRect {
-        CGRect(x: 0, y: 0, width: max(1, size.width), height: max(1, size.height))
+        let height = max(1, size.height)
+        var bottom: CGFloat = 0
+        if reservesControlBand {
+            let stickTop = stickOrigin.y + stickControlRadius
+            let fireTop = showsFireControl ? fireOrigin.y + fireControlRadius : 0
+            bottom = min(height - 1, max(stickTop, fireTop) + 8)
+        }
+        return CGRect(x: 0, y: bottom, width: max(1, size.width), height: height - bottom)
     }
 
     private func layoutControls() {
@@ -483,6 +499,12 @@ final class GameScene: SKScene {
         fireButton.position = fireOrigin
         fireReadyRing.position = fireOrigin
         fireTrackRing.position = fireOrigin
+        // Reserve the largest footprint regardless of the joystick's current deflection.
+        stickControlRadius = max(
+            (stickBase.path?.boundingBoxOfPath.maxY ?? 0) + stickBase.lineWidth / 2,
+            Self.stickReach + (stickKnob.path?.boundingBoxOfPath.maxY ?? 0) + stickKnob.lineWidth / 2
+        )
+        fireControlRadius = (fireTrackRing.path?.boundingBoxOfPath.maxY ?? 0) + fireTrackRing.lineWidth / 2
         // A screen-space label layer keeps names readable even when the map is
         // zoomed out on a small phone or in landscape.
         updateWorldScale()
@@ -1483,7 +1505,7 @@ final class GameScene: SKScene {
         inputSources.touch.snapAim = false
         let dx = point.x - stickOrigin.x
         let dy = point.y - stickOrigin.y
-        let reach: CGFloat = 29
+        let reach = Self.stickReach
         let divisor = max(reach, hypot(dx, dy))
         inputSources.touch.stickX = Double(dx / divisor)
         inputSources.touch.stickY = Double(-dy / divisor)

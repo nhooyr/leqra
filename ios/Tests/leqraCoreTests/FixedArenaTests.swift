@@ -25,7 +25,7 @@ final class FixedArenaTests: XCTestCase {
 
     func testEveryFiniteSizeAndPortraitMazeIsConnectedAndBounded() {
         for (size, expected) in [
-            ("compact", (7, 7)), ("phone", (10, 6)), ("standard", (9, 8)), ("large", (12, 10)),
+            ("compact", (7, 7)), ("phone", (9, 7)), ("standard", (9, 8)), ("large", (12, 10)),
             ("huge", (14, 12)), ("giant", (16, 14)), ("ultrawide", (24, 14)),
         ] {
             for portrait in [false, true] {

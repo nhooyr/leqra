@@ -13,10 +13,10 @@ final class RuleDefaultsTests: XCTestCase {
         XCTAssertEqual(rules.mapSize, "phone")
         XCTAssertEqual(rules.mode, "elimination")
         let arena = FixedArena(rules: rules, name: "SNOW FOX", colorIndex: 0, botCount: 0, seed: 42)
-        XCTAssertEqual(arena.world.cols, 6)
-        XCTAssertEqual(arena.world.rows, 10)
-        XCTAssertEqual(arena.world.width, 6 * 84)
-        XCTAssertEqual(arena.world.height, 10 * 84)
+        XCTAssertEqual(arena.world.cols, 7)
+        XCTAssertEqual(arena.world.rows, 9)
+        XCTAssertEqual(arena.world.width, 7 * 84)
+        XCTAssertEqual(arena.world.height, 9 * 84)
     }
 
     func testExplicitMazePreferencesSurviveModeChangesAndRuleResets() throws {

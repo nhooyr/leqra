@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.leqra.core.*
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,6 +143,74 @@ class RenderBehaviorTest {
                 } finally {
                     view.release()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun portraitPhoneMazeFitsAboveFullyDeflectedTouchControls() {
+        main {
+            val view = NativeArenaView(instrumentation.targetContext)
+            val image = Bitmap.createBitmap(1600, 1600, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            val rules = RoomRules(mapSize = "phone", portraitMaze = true)
+            val arena = FixedArena(rules, "Pilot", 0, 0, seed = 42)
+            val density = view.resources.displayMetrics.density
+            val safeBottom = (32 * density).roundToInt()
+            fun field(name: String) =
+                NativeArenaView::class.java.getDeclaredField(name).apply { isAccessible = true }
+            fun coordinate(name: String) = field(name).getFloat(view)
+            fun viewport() =
+                android.graphics.RectF(field("primaryViewport").get(view) as android.graphics.RectF)
+            fun touch(action: Int, x: Float, y: Float) {
+                val now = SystemClock.uptimeMillis()
+                val event = MotionEvent.obtain(now, now, action, x * density, y * density, 0)
+                try {
+                    assertTrue(view.onTouchEvent(event))
+                } finally {
+                    event.recycle()
+                }
+            }
+            try {
+                view.layout(0, 0, 1000, 1600)
+                view.hudHeightDp = 24f
+                view.safeInsets(0, 0, 0, safeBottom)
+                view.submit(arena.snapshot, 1, arena.maze)
+                view.draw(canvas)
+                assertEquals(1600 / density, viewport().bottom, .01f)
+
+                view.phoneMaze = true
+                view.draw(canvas)
+                val phone = viewport()
+                val fireTop = coordinate("fireY") - 56f
+                val stickTop = coordinate("stickY") - (29f + 22f + .75f)
+                assertEquals(minOf(fireTop, stickTop) - 8f, phone.bottom, .01f)
+                val mapBottom =
+                    phone.centerY() + (arena.world.height * coordinate("zoom") / 2).toFloat()
+                assertTrue(mapBottom < phone.bottom)
+
+                val stickX = coordinate("stickX")
+                val stickY = coordinate("stickY")
+                touch(MotionEvent.ACTION_DOWN, stickX, stickY)
+                touch(MotionEvent.ACTION_MOVE, stickX, stickY - 48f)
+                assertEquals(-29f, coordinate("knobY"), .01f)
+                view.draw(canvas)
+                assertEquals(phone, viewport())
+                view.showControls = false
+                view.draw(canvas)
+                assertEquals(phone, viewport())
+
+                view.controlsLayout = false
+                view.draw(canvas)
+                assertEquals(1600 / density, viewport().bottom, .01f)
+
+                view.controlsLayout = true
+                view.layout(0, 0, 1600, 1000)
+                view.draw(canvas)
+                assertEquals(1000 / density, viewport().bottom, .01f)
+            } finally {
+                image.recycle()
+                view.release()
             }
         }
     }

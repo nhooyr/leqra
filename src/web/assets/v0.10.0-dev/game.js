@@ -12594,7 +12594,7 @@
   }
   const MAZE_SIZES = {
     compact: [7, 7],
-    phone: [10, 6],
+    phone: [9, 7],
     standard: [9, 8],
     large: [12, 10],
     huge: [14, 12],

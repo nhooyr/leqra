@@ -197,7 +197,8 @@ struct ContentView: View {
                         showsTouchControls: !NativePlatform.isDesktop && !session.spectating,
                         mouseTargetScene: NativePlatform.isDesktop && !session.spectating
                             ? session.scene : nil,
-                        renderingSuspended: session.showQuickTour, controlBottomInset: bottomInset
+                        renderingSuspended: session.showQuickTour, controlBottomInset: bottomInset,
+                        phoneMaze: session.effectiveRules.mapSize == "phone"
                     )
                     .accessibilityIdentifier("arenaStage")
                 }

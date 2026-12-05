@@ -336,7 +336,7 @@ data class RoomRules(
         private val dimensions =
             mapOf(
                 "compact" to (7 to 7),
-                "phone" to (10 to 6),
+                "phone" to (9 to 7),
                 "standard" to (9 to 8),
                 "large" to (12 to 10),
                 "huge" to (14 to 12),

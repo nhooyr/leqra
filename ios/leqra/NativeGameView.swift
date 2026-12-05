@@ -346,6 +346,7 @@ struct NativeGameView: UIViewRepresentable {
     var mouseTargetScene: GameScene? = nil
     var renderingSuspended = false
     var controlBottomInset: CGFloat = 0
+    var phoneMaze = false
 
     func makeUIView(context: Context) -> UIView {
         let container = KeyboardGameContainer(scene: scene)
@@ -361,7 +362,7 @@ struct NativeGameView: UIViewRepresentable {
         scene.configureLayout(
             infinity: infinity, landscape: landscape,
             spectating: spectating, showsTouchControls: showsTouchControls,
-            controlBottomInset: controlBottomInset)
+            controlBottomInset: controlBottomInset, phoneMaze: phoneMaze)
         container.configure(
             scene: scene, highFrameRate: highFrameRate, paused: paused, spectating: spectating,
             hardwareScene: hardwareInputScene ?? scene, acceptsHardware: acceptsHardware,

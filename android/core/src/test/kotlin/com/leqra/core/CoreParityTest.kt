@@ -462,8 +462,8 @@ class CoreParityTest {
             val a = FixedArena(rules, "PILOT", 0, 0, seed = 42)
             val w = a.world
             if (size == "phone") {
-                assertEquals(if (portrait) 6 else 10, w.cols)
-                assertEquals(if (portrait) 10 else 6, w.rows)
+                assertEquals(if (portrait) 7 else 9, w.cols)
+                assertEquals(if (portrait) 9 else 7, w.rows)
                 assertEquals(3, a.snapshot.pickups.size)
             }
             val queue = mutableListOf(0)

@@ -284,18 +284,38 @@ final class GameUITests: XCTestCase {
         capture(app, name: "Phone maze with bordered countdown")
         let stage = arena(in: app)
         let values = p2InputState(stage)
-        XCTAssertEqual(values["mazeCols"], 6)
-        XCTAssertEqual(values["mazeRows"], 10)
+        XCTAssertEqual(values["mazeCols"], 7)
+        XCTAssertEqual(values["mazeRows"], 9)
         XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1)
         let width = try XCTUnwrap(values["mazeWidth"])
         let height = try XCTUnwrap(values["mazeHeight"])
-        XCTAssertEqual(width / height, 0.6, accuracy: 0.001)
+        let bottom = try XCTUnwrap(values["mazeBottom"])
+        let stickTop = try XCTUnwrap(values["stickTop"])
+        let fireTop = try XCTUnwrap(values["fireTop"])
+        let safeInset = try XCTUnwrap(values["controlBottomInset"])
+        XCTAssertEqual(width / height, 7.0 / 9.0, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(bottom - stickTop, 13.5)
+        XCTAssertGreaterThanOrEqual(bottom - fireTop, 13.5)
+        XCTAssertGreaterThanOrEqual(stage.frame.height - bottom - height, 5.5)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["stickBottom"]) - safeInset, 7.5)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(values["fireBottom"]) - safeInset, 7.5)
         if abs(app.frame.width - 440) < 1 {
-            XCTAssertLessThan(stage.frame.width - width, 20)
-            XCTAssertLessThan(stage.frame.height - height, 20)
+            XCTAssertLessThan(stage.frame.width - width, 25)
+            XCTAssertLessThan(try XCTUnwrap(values["viewportHeight"]) - height, 20)
         }
+        let joystick = app.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(
+                dx: stage.frame.minX + (try XCTUnwrap(values["driveX"])),
+                dy: stage.frame.maxY - (try XCTUnwrap(values["driveY"]))))
+        joystick.press(
+            forDuration: 0.1, thenDragTo: joystick.withOffset(CGVector(dx: 0, dy: -48)),
+            withVelocity: .default, thenHoldForDuration: 0.25)
+        let afterDriving = p2InputState(stage)
+        XCTAssertEqual(try XCTUnwrap(afterDriving["mazeBottom"]), bottom, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(afterDriving["mazeWidth"]), width, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(afterDriving["mazeHeight"]), height, accuracy: 0.1)
         print(
-            "Phone maze renders at \(width)×\(height) in a \(stage.frame.width)×\(stage.frame.height) viewport."
+            "Phone maze renders at \(width)×\(height) in a \(stage.frame.width)×\(stage.frame.height) stage, clearing the joystick by \(bottom - stickTop) and Fire by \(bottom - fireTop) points."
         )
     }
 

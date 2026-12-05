@@ -9,6 +9,15 @@ import com.leqra.core.*
 import java.util.concurrent.Executors
 import kotlin.math.*
 
+private const val STICK_RADIUS = 48f
+private const val STICK_KNOB_RADIUS = 22f
+private const val STICK_TRAVEL = 29f
+private const val STICK_STROKE = 1.5f
+private const val FIRE_RING_RADIUS = 53.5f
+private const val FIRE_RING_STROKE = 2.5f
+private const val FIRE_HIT_RADIUS = 56f
+private const val CONTROL_GAP = 8f
+
 /** Native display-paced hardware Canvas. The owner supplies fractional simulation snapshots. */
 class NativeArenaView
 @JvmOverloads
@@ -27,6 +36,7 @@ constructor(context: Context, attributes: AttributeSet? = null) :
 
     var hudHeightDp = 0f
     var controlsLayout = true
+    var phoneMaze = false
     var showFireControl = true
     var showTankLabels = true
     var fireLabel = "FIRE"
@@ -125,6 +135,8 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     private val fullViewport = RectF()
     private val primaryViewport = RectF()
     private val controlViewport = RectF()
+    private val stickExtent = max(STICK_RADIUS, STICK_TRAVEL + STICK_KNOB_RADIUS) + STICK_STROKE / 2
+    private val fireExtent = max(FIRE_HIT_RADIUS, FIRE_RING_RADIUS + FIRE_RING_STROKE / 2)
     private var drawingPilotID = 1
     private val pilotCamera = HashMap<Int, DoubleArray>()
     private val safe = RectF()
@@ -659,6 +671,12 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         stickY = controlViewport.bottom - 63f
         fireX = min(controlViewport.right, width - safe.right) - if (fixedPortrait) 85.5f else 63.5f
         fireY = stickY
+        if (phoneMaze && fixedPortrait && controlsLayout) {
+            // Reserve maximum deflection even while the stick is centered or play is paused.
+            val controlsTop = min(stickY - stickExtent, fireY - fireExtent)
+            primaryViewport.bottom =
+                (controlsTop - CONTROL_GAP).coerceIn(primaryViewport.top, primaryViewport.bottom)
+        }
         val state = snapshot
         if (state != null) {
             projectileFrame++
@@ -1674,20 +1692,25 @@ constructor(context: Context, attributes: AttributeSet? = null) :
     private fun drawControls(canvas: Canvas) {
         paint.alpha = 255
         paint.style = Paint.Style.FILL
-        destination.set(stickX - 48, stickY - 48, stickX + 48, stickY + 48)
+        destination.set(
+            stickX - STICK_RADIUS,
+            stickY - STICK_RADIUS,
+            stickX + STICK_RADIUS,
+            stickY + STICK_RADIUS,
+        )
         canvas.drawBitmap(art.stickBase(), null, destination, paint)
-        stroke(0xff506d80.toInt(), 1.5f)
-        canvas.drawCircle(stickX, stickY, 48f, paint)
+        stroke(0xff506d80.toInt(), STICK_STROKE)
+        canvas.drawCircle(stickX, stickY, STICK_RADIUS, paint)
         paint.style = Paint.Style.FILL
         destination.set(
-            stickX + knobX - 22,
-            stickY + knobY - 22,
-            stickX + knobX + 22,
-            stickY + knobY + 22,
+            stickX + knobX - STICK_KNOB_RADIUS,
+            stickY + knobY - STICK_KNOB_RADIUS,
+            stickX + knobX + STICK_KNOB_RADIUS,
+            stickY + knobY + STICK_KNOB_RADIUS,
         )
         canvas.drawBitmap(art.stickKnob(), null, destination, paint)
-        stroke(0xff506d80.toInt(), 1.5f)
-        canvas.drawCircle(stickX + knobX, stickY + knobY, 22f, paint)
+        stroke(0xff506d80.toInt(), STICK_STROKE)
+        canvas.drawCircle(stickX + knobX, stickY + knobY, STICK_KNOB_RADIUS, paint)
         if (!showFireControl) return
         val detonate = fireLabel == "BOOM"
         val color = if (detonate) 0xffffc46b.toInt() else 0xff40d5ff.toInt()
@@ -1697,14 +1720,14 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         canvas.drawBitmap(art.fireButton(fireHeld, detonate), null, destination, paint)
         stroke(ArenaPalette.alpha(color, .63f), 2f)
         canvas.drawCircle(fireX, fireY, 45.5f, paint)
-        stroke(0x3040d5ff, 2.5f)
-        canvas.drawCircle(fireX, fireY, 53.5f, paint)
-        stroke(color, 2.5f)
+        stroke(0x3040d5ff, FIRE_RING_STROKE)
+        canvas.drawCircle(fireX, fireY, FIRE_RING_RADIUS, paint)
+        stroke(color, FIRE_RING_STROKE)
         canvas.drawArc(
-            fireX - 53.5f,
-            fireY - 53.5f,
-            fireX + 53.5f,
-            fireY + 53.5f,
+            fireX - FIRE_RING_RADIUS,
+            fireY - FIRE_RING_RADIUS,
+            fireX + FIRE_RING_RADIUS,
+            fireY + FIRE_RING_RADIUS,
             -90f,
             fireProgress.toFloat() * 360,
             false,
@@ -1761,9 +1784,9 @@ constructor(context: Context, attributes: AttributeSet? = null) :
         fun update(index: Int) {
             val dx = event.getX(index) / density - stickX
             val dy = event.getY(index) / density - stickY
-            val divisor = max(29f, hypot(dx, dy))
-            knobX = dx * 29 / divisor
-            knobY = dy * 29 / divisor
+            val divisor = max(STICK_TRAVEL, hypot(dx, dy))
+            knobX = dx * STICK_TRAVEL / divisor
+            knobY = dy * STICK_TRAVEL / divisor
             touchControls.stickX = (dx / divisor).toDouble()
             touchControls.stickY = (dy / divisor).toDouble()
             touchControls.touchAim = true
@@ -1808,8 +1831,8 @@ constructor(context: Context, attributes: AttributeSet? = null) :
                 val x = event.getX(index) / density
                 val y = event.getY(index) / density
                 val overlaidControl =
-                    hypot(x - stickX, y - stickY) <= 48f ||
-                        showFireControl && hypot(x - fireX, y - fireY) <= 56f
+                    hypot(x - stickX, y - stickY) <= STICK_RADIUS ||
+                        showFireControl && hypot(x - fireX, y - fireY) <= FIRE_HIT_RADIUS
                 if (aimPointer < 0 && !overlaidControl && aim(index, nearOnly = true)) {
                     aimPointer = pointer
                 } else if (

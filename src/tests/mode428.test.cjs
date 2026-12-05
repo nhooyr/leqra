@@ -663,9 +663,9 @@ test("portrait changes rectangular geometry, keeps square previews, and survives
 test("the Phone maze is selectable in both orientations", () => {
   const { s } = boot()
   assert.equal(s.selectRoomSetting("mapSize", "phone"), true)
-  assert.deepEqual(Array.from(s.mapDimensions()), [10, 6])
+  assert.deepEqual(Array.from(s.mapDimensions()), [9, 7])
   assert.equal(s.selectRoomSetting("portraitMaze", true), true)
-  assert.deepEqual(Array.from(s.mapDimensions()), [6, 10])
+  assert.deepEqual(Array.from(s.mapDimensions()), [7, 9])
   assert.match(declaration("initRoomModePicker"), /<option value="phone">Phone<\/option>/)
 })
 

@@ -129,7 +129,7 @@ func (g *Game) mapDimensions() (int, int) {
 	case "compact":
 		cols, rows = 7, 7
 	case "phone":
-		cols, rows = 10, 6
+		cols, rows = 9, 7
 	case "large":
 		cols, rows = 12, 10
 	case "huge":
