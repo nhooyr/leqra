@@ -510,6 +510,70 @@ final class GameUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhoneInfinityStatusKeepsMetricsOnSingleLines() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("The tablet status has its own layout.")
+        }
+        let lineHeight = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular).lineHeight
+        for width in [440, 320] {
+            let arguments = [
+                "--probe-native-layout", "--probe-content-width", String(width), "--probe-audio-off",
+                "-serverURL", "http://127.0.0.1:1", "-showFPS", "YES",
+            ]
+            let app = launch(arguments: arguments)
+            defer { app.terminate() }
+            app.buttons.matching(NSPredicate(format: "label == 'Controls'")).firstMatch.tap()
+            let showcase = app.buttons["openShowcase"]
+            reveal(showcase, in: app)
+            showcase.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+            let status = app.descendants(matching: .any)["showcaseStatusBar"].firstMatch
+            XCTAssertTrue(status.waitForExistence(timeout: 5), "\(width)-point status")
+            let performance = status.staticTexts["infinityPerformance"]
+            let score = status.staticTexts["gameScore"]
+            let title = status.staticTexts["showcaseTitle"]
+            let online = status.staticTexts["1 online"]
+            let leaderboard = status.buttons["toggleStandings"]
+            XCTAssertEqual(performance.label, "fps: 120, ping: 8 ms")
+            XCTAssertEqual(score.label, "Score 19, rank 1")
+            XCTAssertEqual(title.label, "PUBLIC INFINITY")
+            XCTAssertEqual(leaderboard.label, "Leaderboard")
+            XCTAssertEqual(status.frame.width, min(CGFloat(width), app.frame.width), accuracy: 1)
+            let visible = status.frame.insetBy(dx: -1, dy: -1)
+            for item in [title, online, performance, score, leaderboard] {
+                XCTAssertTrue(item.exists && visible.contains(item.frame), "\(width)pt \(item.identifier)")
+            }
+            for metric in [performance, score] {
+                XCTAssertEqual(metric.frame.height, lineHeight, accuracy: 1.5, "\(width)pt \(metric.label)")
+                XCTAssertGreaterThanOrEqual(metric.frame.minX, max(title.frame.maxX, online.frame.maxX))
+                XCTAssertLessThanOrEqual(metric.frame.maxX, leaderboard.frame.minX)
+            }
+            XCTAssertLessThanOrEqual(performance.frame.maxY, score.frame.minY)
+            if width == 320 {
+                XCTAssertLessThan(leaderboard.frame.width, 64, "Use the leaderboard icon on narrow phones")
+            } else if app.frame.width >= 430 {
+                XCTAssertGreaterThan(leaderboard.frame.width, 64, "Keep the full button label when it fits")
+            }
+            print(
+                "Infinity status at \(status.frame.width)pt: performance \(performance.frame.size), score \(score.frame.size), leaderboard \(leaderboard.frame.size)."
+            )
+            capture(app, name: "Infinity status at \(width) points")
+
+            app.terminate()
+            app.launchArguments.append("--probe-direct-aim")
+            app.launch()
+            XCTAssertTrue(app.buttons["pauseGame"].waitForExistence(timeout: 5))
+            let toggle = app.buttons["toggleStandings"]
+            XCTAssertTrue(toggle.isHittable)
+            toggle.tap()
+            let close = app.buttons["closeStandings"]
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            close.tap()
+            XCTAssertFalse(close.exists)
+        }
+    }
+
+    @MainActor
     func testStatusPlacementPreservesPhoneRowsAndUsesTabletHeader() {
         func assertPlacement(_ app: XCUIApplication, content: String) {
             let body = app.descendants(matching: .any)[content].firstMatch

@@ -163,16 +163,20 @@ struct ArenaStatusBar: View {
     private var inlinePerformance: String {
         performance.replacingOccurrences(of: ", ping: ", with: ", ")
     }
+    private var phoneInfinity: Bool { infinity && !embedded && !NativePlatform.isDesktop }
     var body: some View {
         HStack(spacing: embedded ? 12 : 6) {
             if embedded {
                 inlineIdentity
                 if infinity { inlineInfinityStatus } else { finiteStatus }
+            } else if phoneInfinity {
+                identity.fixedSize(horizontal: true, vertical: false)
+                phoneInfinityStatus
             } else {
                 identity
-                if infinity { infinityStatus } else { finiteStatus }
+                if infinity { infinityStatus() } else { finiteStatus }
             }
-            if infinity { leaderboard }
+            if infinity && !phoneInfinity { leaderboard(iconOnly: embedded && compact) }
         }.foregroundStyle(WebStyle.text).padding(.horizontal, embedded ? 4 : 12)
             .padding(.vertical, embedded ? 0 : 8)
             .frame(minHeight: embedded ? nil : preview || !infinity ? 52 : 39)
@@ -237,21 +241,47 @@ struct ArenaStatusBar: View {
             }
         }.frame(maxWidth: embedded ? nil : .infinity, alignment: .leading)
     }
-    private var infinityStatus: some View {
-        VStack(alignment: embedded ? .leading : .center, spacing: 2) {
-            if session.showFPS { Text(performance).foregroundStyle(WebStyle.accent) }
+    private var phoneInfinityStatus: some View {
+        ViewThatFits(in: .horizontal) {
+            phoneInfinityRow(iconOnly: false)
+            phoneInfinityRow(iconOnly: true)
+            phoneInfinityRow(iconOnly: true, short: true)
+            HStack(spacing: 6) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    infinityStatus(short: true)
+                }.fixedSize(horizontal: false, vertical: true)
+                leaderboard(iconOnly: true)
+            }
+        }
+    }
+    private func phoneInfinityRow(iconOnly: Bool, short: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            infinityStatus(short: short)
+            leaderboard(iconOnly: iconOnly)
+        }
+    }
+    private func infinityStatus(short: Bool = false) -> some View {
+        VStack(spacing: 2) {
+            if session.showFPS {
+                Text(short ? inlinePerformance : performance).foregroundStyle(WebStyle.accent)
+                    .fixedSize(horizontal: phoneInfinity, vertical: true)
+                    .accessibilityLabel(performance)
+                    .accessibilityIdentifier("infinityPerformance")
+            }
             if session.spectating && !preview && showcase == nil {
                 Text(session.spectatorFollowingLabel).foregroundStyle(WebStyle.soft)
                     .fixedSize(horizontal: false, vertical: true).frame(minHeight: 24)
                     .accessibilityIdentifier("spectatorFollowing")
             } else {
-                Text(
-                    "score: \(showcasePilot?.score ?? (preview ? 0 : session.score)), rank: #\(showcaseRank ?? (preview ? 0 : session.localTank?.rank ?? 0))"
-                ).foregroundStyle(WebStyle.paint(showcasePilot?.colorIndex ?? session.colorIndex))
-                    .fixedSize(horizontal: false, vertical: true)
+                let score = showcasePilot?.score ?? (preview ? 0 : session.score)
+                let rank = showcaseRank ?? (preview ? 0 : session.localTank?.rank ?? 0)
+                Text(short ? "score: \(score), #\(rank)" : "score: \(score), rank: #\(rank)")
+                    .foregroundStyle(WebStyle.paint(showcasePilot?.colorIndex ?? session.colorIndex))
+                    .fixedSize(horizontal: phoneInfinity, vertical: true)
+                    .accessibilityLabel("Score \(score), rank \(rank)")
                     .accessibilityIdentifier("gameScore")
             }
-        }.font(WebStyle.mono()).frame(maxWidth: embedded ? nil : .infinity)
+        }.font(WebStyle.mono()).frame(maxWidth: .infinity)
     }
     private var finiteStatus: some View {
         let sides = scoreSides.prefix(8)
@@ -289,11 +319,11 @@ struct ArenaStatusBar: View {
             Text(clock).foregroundStyle(WebStyle.accent)
         }.fixedSize(horizontal: true, vertical: false)
     }
-    private var leaderboard: some View {
+    private func leaderboard(iconOnly: Bool) -> some View {
         Button {
             if showcase == nil { session.showScores.toggle() }
         } label: {
-            if embedded && compact {
+            if iconOnly {
                 Image(systemName: "list.number").frame(width: 24, height: 30)
             } else {
                 Text("LEADERBOARD")
