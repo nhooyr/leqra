@@ -10206,7 +10206,13 @@
       origin.focus({ preventScroll: true })
     pending.resolve(!!accepted)
   }
-  function confirmGameAction({ title, message, accept = "CONTINUE", isCurrent = () => true }) {
+  function confirmGameAction({
+    title,
+    message,
+    accept = "CONTINUE",
+    cancelLabel = "CANCEL",
+    isCurrent = () => true,
+  }) {
     if (pendingGameConfirmation) return Promise.resolve(false)
     let dialog = $("actionConfirmDialog")
     if (!dialog) {
@@ -10236,7 +10242,6 @@
       cancel.id = "actionConfirmCancel"
       cancel.type = "button"
       cancel.className = "secondary"
-      cancel.textContent = "CANCEL"
       cancel.onclick = () => finishGameConfirmation(false)
       const ok = document.createElement("button")
       ok.id = "actionConfirmAccept"
@@ -10259,6 +10264,7 @@
     $("actionConfirmTitle").textContent = title
     $("actionConfirmMessage").textContent = message
     $("actionConfirmAccept").textContent = accept
+    $("actionConfirmCancel").textContent = cancelLabel
     clearInput()
     if (mode === "online") sendOnlineInput(true)
     return new Promise((resolve) => {
@@ -13512,12 +13518,44 @@
       renderBindings()
     }
     if (!d.open) d.showModal()
+    if (kind === "rules") window.addEventListener("beforeunload", protectUnsavedRules)
   }
   function closeFeature(d) {
     bindingCapture = null
     d.close()
     clearInput()
     if (mode === "online") sendOnlineInput(true)
+  }
+  function rulesDraftHasChanges() {
+    try {
+      const saved = JSON.parse($("rulesDialog").dataset.savedRules)
+      return roomSetupRulesKey(readRulesForm(saved)) !== roomSetupRulesKey(saved)
+    } catch (_) {
+      // Invalid entries are still edits that would be lost on close.
+      return true
+    }
+  }
+  function protectUnsavedRules(e) {
+    if (!$("rulesDialog").open || rulesPending || !rulesDraftHasChanges()) return
+    e.preventDefault()
+    e.returnValue = true
+  }
+  async function requestFeatureClose(d) {
+    if (d.id === "rulesDialog") {
+      if (rulesPending) return
+      if (
+        rulesDraftHasChanges() &&
+        !(await confirmGameAction({
+          title: "Unsaved settings",
+          message: "You have unsaved changes to the match rules. Discard them?",
+          accept: "DISCARD CHANGES",
+          cancelLabel: "KEEP EDITING",
+          isCurrent: () => d.open,
+        }))
+      )
+        return
+    }
+    closeFeature(d)
   }
   function syncFeatureSummary() {
     if (!$("rulesSummary")) return
@@ -13655,8 +13693,10 @@
     if (typeof syncSidebarContext === "function") syncSidebarContext()
   }
   function fillRulesForm(r = currentRules()) {
-    delete $("rulesDialog").dataset.defaults
-    $("rulesDialog").dataset.mode = r.infinity ? "infinity" : r.mode
+    const dataset = $("rulesDialog").dataset
+    delete dataset.defaults
+    dataset.mode = r.infinity ? "infinity" : r.mode
+    dataset.savedRules = JSON.stringify(currentRules())
     for (const k of ["scoreTarget", "timeLimit", "respawnSeconds", "pickupRate"]) $("rule-" + k).value = r[k]
     $("rule-infinityTarget").value = r.infinityTarget ?? 0
     $("rule-infinityRandomBots").checked = !!r.infinityRandomBots
@@ -13830,9 +13870,9 @@
             ? "Teams or Free-for-all. Hold the marked hill for 1 point per second. Contested hills give no points. Respawns are enabled. A tied time limit triggers sudden death: last side surviving wins."
             : "Last side standing wins a round. No respawns until the next round."
   }
-  function readRuleTeamSettings(rules) {
+  function readRuleTeamSettings(rules, current = currentRules()) {
     const count = activeTeamCount(rules),
-      saved = $("rulesDialog").dataset.defaults === "true" ? defaultModeRules(rules.mode) : currentRules()
+      saved = $("rulesDialog").dataset.defaults === "true" ? defaultModeRules(rules.mode) : current
     return {
       teamNames: Array.from({ length: 4 }, (_, i) =>
         i < count ? $("rule-teamName" + (i + 1)).value : teamName(i + 1, saved),
@@ -13842,36 +13882,38 @@
       ),
     }
   }
+  function readRulesForm(current) {
+    const r = { ...current }
+    if (current.infinity) {
+      r.infinityTarget = Number($("rule-infinityTarget").value)
+      r.infinityRandomBots = $("rule-infinityRandomBots").checked
+      r.infinityBotSpawnRates = Object.fromEntries(
+        ["dumb", "easy", "normal", "hard", "godlike"].map((level) => [
+          level,
+          Number($("rule-infinityBotSpawnRate-" + level).value),
+        ]),
+      )
+    } else {
+      const defaults = $("rulesDialog").dataset.defaults === "true" ? defaultModeRules(current.mode) : current
+      r.pickupRate = $("rule-pickupRate").value
+      for (const k of ["scoreTarget", "timeLimit", "respawnSeconds"])
+        r[k] =
+          k === "respawnSeconds" && ["elimination", "survival"].includes(r.mode)
+            ? defaults.respawnSeconds
+            : Number($("rule-" + k).value)
+      r.weapons = [...document.querySelectorAll("[data-weapon-toggle]:checked")].map(
+        (c) => c.dataset.weaponToggle,
+      )
+    }
+    Object.assign(r, readRuleTeamSettings(r, current))
+    r.friendlyFire = $("rule-friendlyFire").checked
+    return r
+  }
   function submitRules(e) {
     e.preventDefault()
     if (!roomModeEditable()) return
     try {
-      const current = currentRules(),
-        r = { ...current }
-      if (current.infinity) {
-        r.infinityTarget = Number($("rule-infinityTarget").value)
-        r.infinityRandomBots = $("rule-infinityRandomBots").checked
-        r.infinityBotSpawnRates = Object.fromEntries(
-          ["dumb", "easy", "normal", "hard", "godlike"].map((level) => [
-            level,
-            Number($("rule-infinityBotSpawnRate-" + level).value),
-          ]),
-        )
-      } else {
-        const defaults =
-          $("rulesDialog").dataset.defaults === "true" ? defaultModeRules(current.mode) : current
-        r.pickupRate = $("rule-pickupRate").value
-        for (const k of ["scoreTarget", "timeLimit", "respawnSeconds"])
-          r[k] =
-            k === "respawnSeconds" && ["elimination", "survival"].includes(r.mode)
-              ? defaults.respawnSeconds
-              : Number($("rule-" + k).value)
-        r.weapons = [...document.querySelectorAll("[data-weapon-toggle]:checked")].map(
-          (c) => c.dataset.weaponToggle,
-        )
-      }
-      Object.assign(r, readRuleTeamSettings(r))
-      r.friendlyFire = $("rule-friendlyFire").checked
+      const r = readRulesForm(currentRules())
       validateRoomRules(r)
       if (mode === "online") sendRoomSetupRequest("rules", { rules: r })
       else {
@@ -16527,12 +16569,17 @@
       }
     })
     for (const b of document.querySelectorAll("[data-close-dialog]"))
-      b.onclick = () => closeFeature($(b.dataset.closeDialog))
+      b.onclick = () => requestFeatureClose($(b.dataset.closeDialog))
     for (const d of document.querySelectorAll(".feature-dialog"))
       d.addEventListener("close", () => {
+        if (d.id === "rulesDialog" && !d.open) window.removeEventListener("beforeunload", protectUnsavedRules)
         bindingCapture = null
         clearInput()
       })
+    $("rulesDialog").addEventListener("cancel", (e) => {
+      e.preventDefault()
+      requestFeatureClose(e.currentTarget)
+    })
     $("rulesForm").onsubmit = submitRules
     $("defaultRulesBtn").onclick = resetRuleDefaults
     $("rule-pickupRate").onchange = $("rule-infinityRandomBots").onchange = updateRuleHelp

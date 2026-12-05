@@ -176,10 +176,10 @@ struct PauseCard: View {
 
 struct RulesEditor: View {
     @ObservedObject var session: GameSession
-    @State private var rules = RoomRules()
+    @Binding var rules: RoomRules
     private var powerHelp: PowerupHelp { PowerupHelp(rules: rules) }
     var body: some View {
-        WebModal(title: "Room rules", close: { session.showRules = false }) {
+        WebModal(title: "Room rules", close: session.requestRulesClose) {
             VStack(alignment: .leading, spacing: 16) {
                 Text(session.selectedMode.title.uppercased()).font(WebStyle.mono()).foregroundStyle(
                     WebStyle.accent)
@@ -283,13 +283,20 @@ struct RulesEditor: View {
                 if !session.roomSetupError.isEmpty {
                     Text(session.roomSetupError).font(.system(size: 12)).foregroundStyle(WebStyle.danger)
                 }
-                Button("APPLY RULES") { if session.updateRules(rules) { session.showRules = false } }
+                Button("APPLY RULES", action: session.applyRulesDraft)
                     .buttonStyle(WebButtonStyle(kind: .primary)).disabled(!session.isHost)
                 Button("Restore defaults") {
                     rules = session.effectiveRules.restoringModeDefaults()
                 }.buttonStyle(WebButtonStyle())
             }.font(.system(size: 13)).foregroundStyle(WebStyle.text).tint(WebStyle.accent)
-        }.onAppear { rules = session.effectiveRules }
+        }
+        .accessibilityAction(.escape) { session.requestRulesClose() }
+        .alert("Unsaved settings", isPresented: $session.confirmDiscardRules) {
+            Button("Keep editing", role: .cancel) {}
+            Button("Discard changes", role: .destructive, action: session.discardRulesDraft)
+        } message: {
+            Text("Discard your changes to the room rules?")
+        }
     }
     private func powerRow(kind: String, name: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -329,6 +336,7 @@ struct RulesEditor: View {
                 ForEach(choices, id: \.0) { key, title in Text(title).tag(key) }
             }.pickerStyle(.menu)
                 .frame(maxWidth: .infinity, alignment: .leading).modifier(WebField())
+                .accessibilityIdentifier(label)
         }
     }
 }

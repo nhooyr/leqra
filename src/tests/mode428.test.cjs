@@ -168,6 +168,7 @@ function boot({ online = false, count = 4 } = {}) {
     "modeLabel",
     "updateRuleHelp",
     "readRuleTeamSettings",
+    "readRulesForm",
     "submitRules",
     "roomSetupRulesKey",
     "roomSetupRosterKey",

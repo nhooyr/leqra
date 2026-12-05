@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     private var scores: ScrollView? = null
     private var scorePanel: View? = null
     private var dialog: AlertDialog? = null
+    private var dialogHasUnsavedChanges: (() -> Boolean)? = null
     private var keyCaptureDialog: AlertDialog? = null
     private var quickTourDialog: QuickTour? = null
     private var showcaseDialog: Dialog? = null
@@ -1954,7 +1955,7 @@ class MainActivity : Activity() {
                 )
             },
         )
-        onlineServerSetting(panel)
+        val unsavedServer = onlineServerSetting(panel)
         panel.add(button(this, "RESET ALL SETTINGS", { confirmResetSettings() }, role = "danger"))
         panel.add(button(this, "BACK", ::dismissDialog, role = "primary"), gap = 0)
         val versionLabel =
@@ -1969,11 +1970,12 @@ class MainActivity : Activity() {
             "Controls",
             afterClose = if (returnToPause) ::showMenu else null,
             header = panelHeader("Controls"),
+            hasUnsavedChanges = unsavedServer,
         )
         settingsVersionLabel = versionLabel
     }
 
-    private fun onlineServerSetting(panel: LinearLayout) {
+    private fun onlineServerSetting(panel: LinearLayout): () -> Boolean {
         val address =
             field(this, session.server, GameSession.defaultServer, 512).apply {
                 contentDescription = "Online server"
@@ -1994,9 +1996,9 @@ class MainActivity : Activity() {
                 .onSuccess {
                     getSystemService(InputMethodManager::class.java)
                         .hideSoftInputFromWindow(address.windowToken, 0)
+                    address.setText(session.server)
                     if (connected && previous != session.server) dismissDialog()
                     else {
-                        address.setText(session.server)
                         address.clearFocus()
                         feedback.text = "Server saved."
                         feedback.visibility = View.VISIBLE
@@ -2021,6 +2023,7 @@ class MainActivity : Activity() {
         panel.add(address)
         panel.add(button(this, "SAVE SERVER", ::applyServer))
         panel.add(feedback)
+        return { address.text.toString().trim() != session.server }
     }
 
     private fun settingsToggle(title: String, value: Boolean, change: (Boolean) -> Unit): Switch =
@@ -2309,6 +2312,7 @@ class MainActivity : Activity() {
                 mono = true,
             ),
         )
+        val original = RuleEditorLimits.draft(session.rules)
         val draft = RuleEditorLimits.draft(source)
         var teamSection: LinearLayout? = null
         var powerSummary: TextView? = null
@@ -2548,7 +2552,7 @@ class MainActivity : Activity() {
                     "APPLY RULES",
                     {
                         session.changeRules(RuleEditorLimits.draft(draft))
-                        dismissDialog()
+                        closeDialog()
                     },
                     role = "primary",
                 )
@@ -2558,7 +2562,14 @@ class MainActivity : Activity() {
             button(this, "Restore defaults", { showRules(session.rules.restoringModeDefaults()) }),
             gap = 0,
         )
-        showPanel(panel, "Rules")
+        showPanel(
+            panel,
+            "Rules",
+            hasUnsavedChanges = {
+                draft.copy(weapons = draft.weapons.sorted()) !=
+                    original.copy(weapons = original.weapons.sorted())
+            },
+        )
     }
 
     private fun ruleStepper(
@@ -3762,11 +3773,13 @@ class MainActivity : Activity() {
         secure: Boolean = false,
         afterClose: (() -> Unit)? = null,
         header: View? = null,
+        hasUnsavedChanges: (() -> Boolean)? = null,
     ) {
         val openingScreen = session.screen
         focusSuspendedPlay = false
         settingsVersionLabel = null
         dialog?.dismiss()
+        dialogHasUnsavedChanges = hasUnsavedChanges
         clearHeldControls()
         if (session.screen == Screen.PLAYING) session.pause(true) else session.neutral()
         val scroll =
@@ -3795,6 +3808,7 @@ class MainActivity : Activity() {
                     shown.setOnDismissListener {
                         if (dialog !== shown) return@setOnDismissListener
                         dialog = null
+                        dialogHasUnsavedChanges = null
                         settingsVersionLabel = null
                         queueDialog = false
                         if (isFinishing || isDestroyed) return@setOnDismissListener
@@ -3807,7 +3821,26 @@ class MainActivity : Activity() {
                         if (session.screen == Screen.PLAYING) arena.requestFocus()
                         refresh(false)
                     }
+                    if (hasUnsavedChanges != null) {
+                        shown.setCancelable(false)
+                        shown.setOnKeyListener { _, key, event ->
+                            if (key != KeyEvent.KEYCODE_BACK && key != KeyEvent.KEYCODE_ESCAPE)
+                                return@setOnKeyListener false
+                            if (event.action == KeyEvent.ACTION_UP) dismissDialog()
+                            true
+                        }
+                    }
                     shown.show()
+                    if (hasUnsavedChanges != null) {
+                        shown.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+                            dismissDialog()
+                        }
+                        if (Build.VERSION.SDK_INT >= 33)
+                            shown.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                                ::dismissDialog,
+                            )
+                    }
                     shown.window?.setTitle(title)
                     shown.window?.setBackgroundDrawable(background(this, surface, 13))
                     shown.window?.setLayout(
@@ -3820,6 +3853,22 @@ class MainActivity : Activity() {
     }
 
     private fun dismissDialog() {
+        val shown = dialog
+        if (shown != null && dialogHasUnsavedChanges?.invoke() == true) {
+            AlertDialog.Builder(this)
+                .setTitle("Unsaved settings")
+                .setMessage("Discard your changes?")
+                .setNegativeButton("Keep editing", null)
+                .setPositiveButton("Discard changes") { _, _ ->
+                    if (dialog === shown) closeDialog()
+                }
+                .show()
+            return
+        }
+        closeDialog()
+    }
+
+    private fun closeDialog() {
         dialog?.dismiss()
         queueDialog = false
         session.neutral()

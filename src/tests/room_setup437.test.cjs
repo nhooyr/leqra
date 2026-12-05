@@ -161,6 +161,10 @@ function boot() {
     "featureNotice",
     "fillRulesForm",
     "readRuleTeamSettings",
+    "readRulesForm",
+    "rulesDraftHasChanges",
+    "protectUnsavedRules",
+    "requestFeatureClose",
     "submitRules",
     "setDifficulty",
     "canLoadPreset",
@@ -287,6 +291,62 @@ test("portrait rules default off for old presets and reject non-boolean selectio
     () => s.validateRoomRules({ ...rules, portraitMaze: "yes" }),
     /Portrait maze must be on or off/,
   )
+})
+
+test("close requests retain edits until discard is confirmed", async () => {
+  const { s, $ } = boot()
+  s.online.roomData.rules.weapons = ["shield"]
+  s.fillRulesForm()
+  const dialog = $("rulesDialog")
+  let prompts = 0
+  let discard = false
+  s.confirmGameAction = async ({ title, cancelLabel }) => {
+    prompts++
+    assert.equal(title, "Unsaved settings")
+    assert.equal(cancelLabel, "KEEP EDITING")
+    return discard
+  }
+  assert.equal(s.rulesDraftHasChanges(), false)
+  $("rule-scoreTarget").value = ""
+  await s.requestFeatureClose(dialog)
+  assert.equal(dialog.open, true)
+  assert.equal($("rule-scoreTarget").value, "")
+  const navigation = { preventDefault: () => (navigation.blocked = true) }
+  s.protectUnsavedRules(navigation)
+  assert.equal(navigation.blocked, true)
+
+  $("rule-scoreTarget").value = s.online.roomData.rules.scoreTarget
+  await s.requestFeatureClose(dialog)
+  assert.equal(dialog.open, false)
+  assert.equal(prompts, 1)
+
+  dialog.open = true
+  $("rule-scoreTarget").value = 8
+  discard = true
+  await s.requestFeatureClose(dialog)
+  assert.equal(dialog.open, false)
+  assert.equal(s.online.roomData.rules.scoreTarget, 5)
+  assert.equal(prompts, 2)
+})
+
+test("untouched Infinity and read-only drafts close without a prompt", async () => {
+  for (const host of [3, 0]) {
+    const { s, $ } = boot()
+    s.online.roomData.host = host
+    const current = s.online.roomData.rules
+    current.infinity = true
+    current.weapons = ["shield"]
+    s.fillRulesForm()
+    assert.equal(s.rulesDraftHasChanges(), false)
+    if (host !== s.online.id) {
+      current.infinityTarget = 17
+      current.portraitMaze = true
+      assert.equal(s.rulesDraftHasChanges(), false)
+    }
+    s.confirmGameAction = () => assert.fail("Unchanged rules should close immediately")
+    await s.requestFeatureClose($("rulesDialog"))
+    assert.equal($("rulesDialog").open, false)
+  }
 })
 
 test("disconnect cancels the pending edit, keeps the draft and permits local setup after leaving", () => {

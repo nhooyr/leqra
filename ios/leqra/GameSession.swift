@@ -53,7 +53,15 @@ final class GameSession: ObservableObject {
     @Published var accountPendingKeyVerified = false
     @Published var accountSavedActivationCount = 0
     @Published private var accountScores: [String: SavedAccountScore] = [:]
-    @Published var showRules = false { didSet { refreshStarmanActivity() } }
+    @Published private(set) var showRules = false {
+        didSet {
+            if !showRules { confirmDiscardRules = false }
+            refreshStarmanActivity()
+        }
+    }
+    @Published var rulesDraft = RoomRules()
+    @Published var confirmDiscardRules = false
+    private var originalRulesDraft = RoomRules()
     @Published var showControls = false {
         didSet {
             if !showControls && showQuickTour { showQuickTour = false }
@@ -1348,6 +1356,26 @@ final class GameSession: ObservableObject {
         return true
     }
 
+    func openRules() {
+        originalRulesDraft = effectiveRules
+        rulesDraft = originalRulesDraft
+        showRules = true
+    }
+
+    func requestRulesClose() {
+        var draft = rulesDraft
+        var original = originalRulesDraft
+        draft.weapons.sort()
+        original.weapons.sort()
+        if draft != original { confirmDiscardRules = true } else { showRules = false }
+    }
+
+    func discardRulesDraft() { showRules = false }
+
+    func applyRulesDraft() {
+        if updateRules(rulesDraft) { showRules = false }
+    }
+
     @discardableResult func updateRules(_ rules: RoomRules) -> Bool {
         if room != nil {
             roomSetupError = ""
@@ -2437,7 +2465,7 @@ final class GameSession: ObservableObject {
             } else if showControls {
                 showControls = false
             } else if showRules {
-                showRules = false
+                requestRulesClose()
             } else if showJoin {
                 showJoin = false
             } else if showPresets {

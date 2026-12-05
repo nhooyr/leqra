@@ -201,8 +201,8 @@ struct ReadyRoomView: View {
                         }.font(.system(size: 12)).foregroundStyle(WebStyle.soft).frame(
                             maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
-                            Button("Rules") { session.showRules = true }
-                            Button("Teams") { session.showRules = true }
+                            Button("Rules") { session.openRules() }
+                            Button("Teams") { session.openRules() }
                             Button("Presets") { session.showPresets = true }
                         }.buttonStyle(WebButtonStyle(compact: true))
                         ZStack(alignment: .topLeading) {

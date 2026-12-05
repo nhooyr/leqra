@@ -185,6 +185,7 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI) {
     "fillRulesForm",
     "resetRuleDefaults",
     "readRuleTeamSettings",
+    "readRulesForm",
     "submitRules",
     "roomSetupRulesKey",
     "roomSetupRosterKey",

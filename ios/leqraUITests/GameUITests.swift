@@ -226,6 +226,77 @@ final class GameUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhoneMazeAndRulesDismissal() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("Uses phone gameplay bounds.")
+        }
+        let app = launch(callsign: "FOX 17", arguments: ["--probe-native-layout", "--probe-audio-off"])
+        defer { app.terminate() }
+        selectPublic(false, in: app)
+        selectMode("elimination", in: app)
+        let rules = app.buttons["Rules"]
+        let close = app.buttons["Close Room rules"]
+        let portrait = app.switches["Portrait maze"]
+        let discard = app.alerts["Unsaved settings"]
+
+        func openRules() {
+            reveal(rules, in: app)
+            rules.tap()
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+        }
+
+        openRules()
+        XCTAssertEqual(portrait.value as? String, "1")
+        close.tap()
+        XCTAssertFalse(discard.exists)
+        XCTAssertFalse(close.exists)
+
+        openRules()
+        setSwitch(portrait, to: "0")
+        close.tap()
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.buttons["Keep editing"].tap()
+        XCTAssertEqual(portrait.value as? String, "0")
+        close.tap()
+        discard.buttons["Discard changes"].tap()
+        XCTAssertFalse(close.exists)
+
+        openRules()
+        XCTAssertEqual(portrait.value as? String, "1")
+        let size = app.buttons["MAZE SIZE"]
+        reveal(size, in: app)
+        size.tap()
+        app.buttons["Phone"].tap()
+        let apply = app.buttons["APPLY RULES"]
+        reveal(apply, in: app)
+        apply.tap()
+        XCTAssertFalse(discard.exists)
+        XCTAssertFalse(close.exists)
+
+        let play = app.buttons["playRoom"]
+        reveal(play, in: app)
+        play.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["countdownRoundBadge"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["countdownCaptionBadge"].firstMatch.exists)
+        capture(app, name: "Phone maze with bordered countdown")
+        let stage = arena(in: app)
+        let values = p2InputState(stage)
+        XCTAssertEqual(values["mazeCols"], 6)
+        XCTAssertEqual(values["mazeRows"], 10)
+        XCTAssertEqual(stage.frame.maxY, app.frame.maxY, accuracy: 1)
+        let width = try XCTUnwrap(values["mazeWidth"])
+        let height = try XCTUnwrap(values["mazeHeight"])
+        XCTAssertEqual(width / height, 0.6, accuracy: 0.001)
+        if abs(app.frame.width - 440) < 1 {
+            XCTAssertLessThan(stage.frame.width - width, 20)
+            XCTAssertLessThan(stage.frame.height - height, 20)
+        }
+        print(
+            "Phone maze renders at \(width)×\(height) in a \(stage.frame.width)×\(stage.frame.height) viewport."
+        )
+    }
+
+    @MainActor
     func testControlsSwitchesFitPortraitAndLandscape() {
         let app = launch(arguments: ["--probe-touch-only-controls"])
         let sidebar = app.buttons["Open sidebar"]

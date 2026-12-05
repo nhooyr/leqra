@@ -3525,6 +3525,78 @@ class MainActivityTest {
     }
 
     @Test
+    fun closingRulesAndServerDraftsConfirmsDiscard() {
+        val activity = launch()
+        val device = UiDevice.getInstance(instrumentation)
+        val dialogField =
+            MainActivity::class.java.getDeclaredField("dialog").apply { isAccessible = true }
+        fun invoke(name: String) =
+            MainActivity::class
+                .java
+                .getDeclaredMethod(name)
+                .apply { isAccessible = true }
+                .invoke(activity)
+        fun panel() = dialogField.get(activity) as? AlertDialog
+        fun views() = descendants(panel()!!.window!!.decorView)
+        fun friendlyFire() =
+            views().filterIsInstance<android.widget.Switch>().single { it.text == "Friendly fire" }
+        fun chooseUnsavedAction(label: String) {
+            val prompt = device.findObject(UiSelector().text("Unsaved settings"))
+            assertTrue("Unsaved settings prompt appears", prompt.waitForExists(5_000))
+            val action = device.findObject(UiSelector().textMatches("(?i)$label"))
+            assertTrue("Unsaved settings offers $label", action.waitForExists(5_000))
+            tap(action)
+            assertTrue("Unsaved settings prompt closes", prompt.waitUntilGone(5_000))
+        }
+        val originalServer = main { state(activity).server }
+        try {
+            main {
+                state(activity).selectMode("elimination")
+                invoke("showRules")
+                panel()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            }
+            await("An unchanged rules panel closes", { panel() == null })
+            main {
+                invoke("showRules")
+                assertFalse(friendlyFire().isChecked)
+                friendlyFire().performClick()
+            }
+            assertTrue(device.pressBack())
+            chooseUnsavedAction("Keep editing")
+            main {
+                assertTrue(friendlyFire().isChecked)
+                panel()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            }
+            chooseUnsavedAction("Discard changes")
+            await("Discard dismisses the rules panel", { panel() == null })
+            main {
+                assertFalse(state(activity).rules.friendlyFire)
+                invoke("showRules")
+                friendlyFire().performClick()
+                views()
+                    .filterIsInstance<android.widget.Button>()
+                    .single { it.text == "APPLY RULES" }
+                    .performClick()
+            }
+            await("Apply closes the rules panel", { panel() == null })
+            main {
+                assertTrue(state(activity).rules.friendlyFire)
+                invoke("showControls")
+                views()
+                    .filterIsInstance<android.widget.EditText>()
+                    .single { it.contentDescription == "Online server" }
+                    .setText("https://unsaved.test")
+                views().single { it.contentDescription == "Close Controls" }.performClick()
+            }
+            chooseUnsavedAction("Discard changes")
+            await("Discard dismisses the controls panel", { panel() == null })
+            main { assertEquals(originalServer, state(activity).server) }
+        } finally {
+            main { activity.finish() }
+        }
+    }
+
+    @Test
     fun onlineServerEditorValidatesSavesAndRestoresTheConfiguredOrigin() {
         val settings = instrumentation.targetContext.getSharedPreferences("leqra-settings", 0)
         val expectedOrigin = "https://leqra.test"

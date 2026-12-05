@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Confirm before discarding unsaved edits to match rules or settings.
 - Default new rooms hosted on mobile to portrait mazes, and add a Phone maze size tuned for iPhone 17 Pro Max.
 - Match the countdown label and caption borders on iOS, macOS, and Android to the web style.
 - Increase the minimum text size for HUD labels, menus, and tank callsigns across all platforms.

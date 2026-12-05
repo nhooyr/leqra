@@ -55,7 +55,7 @@ struct ContentView: View {
                     if session.showPresets { PresetsPanel(session: session) }
                     if session.showQueues { QueuePanel(session: session) }
                     if session.showJoin { JoinRoomPanel(session: session) }
-                    if session.showRules { RulesEditor(session: session) }
+                    if session.showRules { RulesEditor(session: session, rules: $session.rulesDraft) }
                     if session.showControls { ControlsPanel(session: session) }
                     if session.showAccount { AccountPanel(session: session) }
                 }.accessibilityHidden(session.showShowcase).allowsHitTesting(!session.showShowcase)
