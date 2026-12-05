@@ -704,9 +704,7 @@ kbd {
   font-size: 11px;
   margin-top: 8px;
   color: var(--text-main);
-  background: color-mix(in srgb, var(--surface-sunken) 87.06%, transparent);
-  border-radius: 4px;
-  padding: 7px 11px;
+  padding: 6px 10px;
 }
 .announcer.round-result strong {
   font-size: clamp(25px, 4vw, 48px);
@@ -736,7 +734,7 @@ kbd {
 .mobile-scores {
   display: none;
   gap: 10px;
-  font: 11px var(--mono);
+  font: 12px var(--mono);
 }
 .mini-score {
   display: flex;
@@ -1583,7 +1581,6 @@ body.touch-landscape #onlineMenuScreen .secondary {
     padding: 8px;
   }
   body.touch-ui.online-mode .mobile-scores {
-    font-size: 10px;
     gap: 7px;
   }
   body.touch-ui.online-mode .arena-title {
@@ -4480,7 +4477,6 @@ body.many-sides .mobile-scores {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px 9px;
-  font-size: var(--min-font-size);
 }
 body.touch-ui.many-sides .arena-title {
   max-width: 68px;
@@ -5376,7 +5372,6 @@ body.touch-ui .pilot-loadout .ammo-container > .micro-label {
   align-items: center;
   justify-content: center;
   gap: clamp(3px, 0.65vw, 10px);
-  font-size: 10px;
   white-space: nowrap;
 }
 .mini-score {
@@ -5388,7 +5383,6 @@ body.many-sides .mobile-scores {
   display: flex;
   grid-template-columns: none;
   gap: clamp(2px, 0.45vw, 7px);
-  font-size: var(--min-font-size);
 }
 
 body.touch-ui.many-sides .bar-right {
@@ -5398,7 +5392,6 @@ body.touch-ui.many-sides .bar-right {
 }
 @media (max-width: 430px) {
   body.touch-ui.many-sides .arena-bar .mobile-scores {
-    font-size: var(--min-font-size);
     gap: 2px;
     justify-content: flex-start;
     justify-content: safe center;

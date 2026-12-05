@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Increase the size of the colored match scores for easier reading.
 - Keep the Mac maze viewport steady through deaths, respawns, and loadout changes, and reuse tank label textures between frames.
 - Reduce macOS frame stalls from maze texture uploads and online updates.
 - Place the arena status and leaderboard above the maze on desktop web and macOS, with pilot loadouts below the maze.

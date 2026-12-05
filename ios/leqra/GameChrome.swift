@@ -262,7 +262,7 @@ struct ArenaStatusBar: View {
                         Text("\(entry.score)")
                     }
                 }
-            }.accessibilityIdentifier("gameScore")
+            }.font(WebStyle.mono(12)).accessibilityIdentifier("gameScore")
             Text("ROUND \(String(format: "%02d", max(1, session.snapshot.round)))")
             Text(clock).foregroundStyle(WebStyle.accent)
         }.font(WebStyle.mono())

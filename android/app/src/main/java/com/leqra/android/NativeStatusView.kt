@@ -189,6 +189,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     private fun showMode(infinity: Boolean, preview: Boolean) {
         val height = context.dp(if (inline) 32 else if (preview) 52 else 39)
         if (minimumHeight != height) minimumHeight = height
+        score.textSize = if (infinity) 10f else 12f
         val finiteVisibility = if (infinity) View.GONE else View.VISIBLE
         round.visibility = finiteVisibility
         clock.visibility = finiteVisibility
