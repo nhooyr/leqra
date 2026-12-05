@@ -170,7 +170,7 @@ const server = http.createServer((req, res) => {
                     Math.abs(notice.size - measurement.labels[0].size) < 0.05,
                     JSON.stringify({ engine, profile: profile.name, mode, paired, measurement }),
                   )
-                  assert.ok(notice.size >= 10 && notice.inside && !notice.overflow, JSON.stringify(notice))
+                  assert.ok(notice.size >= 12 && notice.inside && !notice.overflow, JSON.stringify(notice))
                   assert.equal(notice.text, "Killed by " + killer)
                   assert.ok(notice.height > notice.size * 2, "Long killer names wrap")
                 }

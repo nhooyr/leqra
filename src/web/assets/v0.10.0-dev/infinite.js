@@ -1700,7 +1700,7 @@
   }
 
   function labelFontSize(zoom) {
-    return (art.tankLabelFontSize?.(zoom, true) ?? Math.max(10, 11 * zoom)) / zoom
+    return (art.tankLabelFontSize?.(zoom, true) ?? Math.max(12, 11 * zoom)) / zoom
   }
   function drawTank(
     tank,
@@ -2777,12 +2777,15 @@
       ctx.save()
       const identity = pilotIdentity(world, seat === world ? 0 : 1, pilot)
       ctx.font = "bold 12px ui-monospace,monospace"
-      const badgeWidth = Math.max(
-        36,
-        Math.min(width - 18, (ctx.measureText(identity.label)?.width || identity.label.length * 7) + 18),
-      )
+      const measure = (text) => ctx.measureText(text).width,
+        maxWidth = width - 36,
+        labelWidth = measure(identity.label),
+        lines =
+          labelWidth <= maxWidth ? [identity.label] : art.wrapTankLabel(identity.label, maxWidth, measure),
+        badgeWidth = Math.max(36, (lines.length === 1 ? labelWidth : Math.max(...lines.map(measure))) + 18),
+        lineHeight = 15
       ctx.fillStyle = art.theme.arena
-      art.rect(ctx, left + 9, top + 9, badgeWidth, 24, 5)
+      art.rect(ctx, left + 9, top + 9, badgeWidth, 9 + lines.length * lineHeight, 5)
       ctx.fill()
       ctx.strokeStyle = identity.color
       ctx.lineWidth = 2
@@ -2790,7 +2793,7 @@
       ctx.fillStyle = identity.color
       ctx.textAlign = "left"
       ctx.textBaseline = "middle"
-      ctx.fillText(identity.label, left + 18, top + 21, badgeWidth - 18)
+      for (const [i, line] of lines.entries()) ctx.fillText(line, left + 18, top + 21 + i * lineHeight)
       ctx.restore()
     }
   }

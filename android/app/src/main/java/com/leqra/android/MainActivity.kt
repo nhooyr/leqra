@@ -730,7 +730,7 @@ class MainActivity : Activity() {
             label(
                 this,
                 if (session.online) "ONLINE ROOM" else "LOCAL ROOM",
-                10f,
+                12f,
                 muted,
                 mono = true,
             ),
@@ -776,7 +776,7 @@ class MainActivity : Activity() {
                     if (session.publicSelected) "PUBLIC INFINITY, ENDLESS"
                     else if (session.rules.infinity) "ENDLESS TANK ARENA, START WHEN READY"
                     else "BOT SKIRMISH, START WHEN READY",
-                    10f,
+                    12f,
                     muted,
                     mono = true,
                 )
@@ -816,7 +816,7 @@ class MainActivity : Activity() {
                     .apply { setTextIsSelectable(true) },
             )
         }
-        readyStatus = label(this, session.status, 11f, soft)
+        readyStatus = label(this, session.status, 12f, soft)
         panel.add(readyStatus!!)
         val startError =
             session.room?.optString(
@@ -824,7 +824,7 @@ class MainActivity : Activity() {
             ) ?: session.localStartError
         // All room modes keep the same readiness space, including a valid solo Infinity room.
         readyStartError =
-            label(this, (startError ?: session.configurationError).orEmpty(), 11f, danger).apply {
+            label(this, (startError ?: session.configurationError).orEmpty(), 12f, danger).apply {
                 minLines = 2
                 visibility =
                     if ((startError ?: session.configurationError).isNullOrBlank()) View.INVISIBLE
@@ -836,7 +836,7 @@ class MainActivity : Activity() {
             label(
                 this,
                 session.identity + "  callsign",
-                11f,
+                12f,
                 paint(session.colorIndex),
                 true,
                 mono = true,
@@ -849,7 +849,7 @@ class MainActivity : Activity() {
                 label(
                     this,
                     "${localRoomPilot.optString("name")} (P2)  callsign",
-                    11f,
+                    12f,
                     localRoomPilot
                         .optString("color")
                         .takeIf(String::isNotBlank)
@@ -1048,7 +1048,6 @@ class MainActivity : Activity() {
         row.weighted(field)
         row.add(
             button(this, "Account", { showAccount(seat) }).apply {
-                textSize = 10f
                 contentDescription = "${if(seat==0) "P1" else "P2"} account key"
             },
             76,
@@ -1056,7 +1055,7 @@ class MainActivity : Activity() {
         )
         panel.add(row, gap = 0)
         feedback[seat] =
-            label(this, "", 10f, danger).apply {
+            label(this, "", 12f, danger).apply {
                 minHeight = dp(46)
                 movementMethod = android.text.method.LinkMovementMethod.getInstance()
                 highlightColor = android.graphics.Color.TRANSPARENT
@@ -1179,16 +1178,15 @@ class MainActivity : Activity() {
                 label(
                     this,
                     "Turn off Public Infinity to play room modes and change their rules.",
-                    11f,
+                    12f,
                     soft,
                 ),
             )
             return
         }
-        panel.add(label(this, "CHOOSE YOUR BATTLE", 10f, muted, mono = true))
-        val choices = row(this)
-        GameSession.modes.forEach { (value, title) ->
-            choices.weighted(
+        panel.add(label(this, "CHOOSE YOUR BATTLE", 12f, muted, mono = true))
+        val choices =
+            GameSession.modes.map { (value, title) ->
                 button(
                         this,
                         when (value) {
@@ -1201,7 +1199,6 @@ class MainActivity : Activity() {
                         { session.selectMode(value) },
                     )
                     .apply {
-                        textSize = 10f
                         minWidth = 0
                         minimumWidth = 0
                         isEnabled = session.isHost
@@ -1211,12 +1208,27 @@ class MainActivity : Activity() {
                                 background(this@MainActivity, 0xff102e3d.toInt(), 6, accent)
                         }
                         contentDescription = title
-                    },
-                gap = 2,
-            )
+                    }
+            }
+        val availableWidth =
+            (panel.layoutParams?.width ?: 0) - panel.paddingLeft - panel.paddingRight
+        val choiceWidth = (availableWidth - dp(6) * (choices.size - 1)) / choices.size
+        val fitsSingleRow = choices.all { choice ->
+            choice.text.lineSequence().all {
+                choice.paint.measureText(it.toString()) +
+                    choice.paddingLeft +
+                    choice.paddingRight <= choiceWidth
+            }
         }
-        panel.add(choices)
-        panel.add(label(this, modeHelp(session.mode), 11f, soft).apply { minLines = 2 })
+        for (group in choices.chunked(if (fitsSingleRow) choices.size else 3)) {
+            val row = row(this)
+            for ((index, choice) in group.withIndex()) {
+                row.weighted(choice, gap = if (index == group.lastIndex) 0 else 6)
+                (choice.layoutParams as LinearLayout.LayoutParams).height = -1
+            }
+            panel.add(row)
+        }
+        panel.add(label(this, modeHelp(session.mode), 12f, soft).apply { minLines = 2 })
         panel.add(
             row(this).apply {
                 weighted(button(this@MainActivity, "Rules", { showRules() }), gap = 6)
@@ -1241,7 +1253,7 @@ class MainActivity : Activity() {
                 val friendlyFire = if (rules.friendlyFire) "on" else "off"
                 "FIRST TO ${rules.scoreTarget} $scoreUnit, UP TO $limit TANKS\nFriendly fire is $friendlyFire."
             }
-        panel.add(label(this, summary, 10f, soft, mono = true), gap = 0)
+        panel.add(label(this, summary, 12f, soft, mono = true), gap = 0)
     }
 
     private fun playerSettings(panel: LinearLayout) {
@@ -1277,7 +1289,7 @@ class MainActivity : Activity() {
             for (member in players) panel.add(roomPilotCard(room, member))
             val spectators = room.optJSONArray("spectators")?.objects().orEmpty()
             if (spectators.isNotEmpty())
-                panel.add(label(this, "SPECTATORS", 10f, muted, mono = true))
+                panel.add(label(this, "SPECTATORS", 12f, muted, mono = true))
             for (member in spectators) panel.add(roomPilotCard(room, member))
             return
         }
@@ -1346,13 +1358,13 @@ class MainActivity : Activity() {
             }
             if (session.rules.teamMode == "teams") localTeamChoice(secondary, 1)
             secondary.add(
-                label(this, "Touch controls P1. Keyboard/mouse controls P2.", 11f, soft),
+                label(this, "Touch controls P1. Keyboard/mouse controls P2.", 12f, soft),
                 gap = 0,
             )
             panel.add(secondary)
         }
         for (bot in session.localBots) localBotRow(panel, bot)
-        panel.add(label(this, "NEW BOT DIFFICULTY", 10f, muted, mono = true))
+        panel.add(label(this, "NEW BOT DIFFICULTY", 12f, muted, mono = true))
         panel.add(
             choice(BotDifficulty.titles, BotDifficulty.index(session.difficulty)) {
                 session.difficulty = BotDifficulty.names[it]
@@ -1378,7 +1390,7 @@ class MainActivity : Activity() {
 
     private fun localBotRow(panel: LinearLayout, bot: LocalBot) {
         val card = column(this, 10).apply { background = background(this@MainActivity, sunken, 7) }
-        card.add(label(this, "BOT", 10f, muted, mono = true))
+        card.add(label(this, "BOT", 12f, muted, mono = true))
         val nameRow = row(this)
         val name =
             field(this, PilotIdentity.botName(bot.name), "Bot callsign").apply {
@@ -1422,7 +1434,7 @@ class MainActivity : Activity() {
         }
         card.add(paints)
         val difficulties = BotDifficulty.names
-        card.add(label(this, "DIFFICULTY", 10f, muted, mono = true))
+        card.add(label(this, "DIFFICULTY", 12f, muted, mono = true))
         card.add(
             choice(BotDifficulty.titles, BotDifficulty.index(bot.difficulty)) {
                 session.updateLocalBot(bot.id, difficulty = difficulties[it])
@@ -1430,7 +1442,7 @@ class MainActivity : Activity() {
         )
         if (session.rules.teamMode == "teams") {
             val count = if (session.mode == "survival") 1 else if (session.mode == "ctf") 2 else 4
-            card.add(label(this, "TEAM", 10f, muted, mono = true))
+            card.add(label(this, "TEAM", 12f, muted, mono = true))
             card.add(
                 choice(
                         (1..count).map { session.rules.teamNames.getOrNull(it - 1) ?: "Team $it" },
@@ -1583,7 +1595,7 @@ class MainActivity : Activity() {
                             (if (room.optInt("host") == target) "HOST, " else "") +
                             status
                 add(
-                    label(this@MainActivity, identity, 10f, muted, mono = true).apply {
+                    label(this@MainActivity, identity, 12f, muted, mono = true).apply {
                         gravity = Gravity.END
                     },
                     width = -2,
@@ -1654,7 +1666,7 @@ class MainActivity : Activity() {
             label(
                 this,
                 if (session.online) "ONLINE MATCH" else "TAKE A BREATHER",
-                10f,
+                12f,
                 soft,
                 mono = true,
             ),
@@ -1688,7 +1700,7 @@ class MainActivity : Activity() {
                 label(
                     this,
                     performanceReadout(false, session.online, fps, session.latency),
-                    10f,
+                    12f,
                     muted,
                     mono = true,
                 ),
@@ -1726,7 +1738,7 @@ class MainActivity : Activity() {
             if (newName.isNotBlank() && newName != originalName) session.renameCallsign(newName)
         }
         if (callsign != null) {
-            actions.add(label(this, "CALLSIGN", 10f, muted, mono = true))
+            actions.add(label(this, "CALLSIGN", 12f, muted, mono = true))
             actions.add(
                 row(this).apply {
                     weighted(callsign)
@@ -1737,7 +1749,6 @@ class MainActivity : Activity() {
                                 { showAccount(0, returnToPause = true) },
                             )
                             .apply {
-                                textSize = 10f
                                 contentDescription = "P1 account key"
                             },
                         width = 76,
@@ -1798,11 +1809,11 @@ class MainActivity : Activity() {
         )
         panel.add(card, gap = 12)
         if (session.infinity) {
-            panel.add(label(this, "LEADERBOARD", 10f, accent, mono = true))
+            panel.add(label(this, "LEADERBOARD", 12f, accent, mono = true))
             currentLeaders().take(10).forEachIndexed { index, entry ->
                 panel.add(standingsRow(entry, index + 1, localSeat(entry)))
             }
-            panel.add(label(this, "+1 per kill, −1 per death", 11f, soft), gap = 16)
+            panel.add(label(this, "+1 per kill, −1 per death", 12f, soft), gap = 16)
             appendFieldManual(panel)
         }
         showPanel(panel, "Paused")
@@ -1843,7 +1854,7 @@ class MainActivity : Activity() {
             ),
         )
         panel.add(label(this, "Swipe from an edge for Android system controls.", 12f, soft))
-        val showcaseHelp = label(this, "", 11f, soft)
+        val showcaseHelp = label(this, "", 12f, soft)
         hardwareControls(panel, paired, showcaseHelp)
         panel.add(button(this, "QUICK TOUR", { showQuickTour() }))
         panel.add(button(this, "SHOWCASE", { showShowcase() }))
@@ -1947,7 +1958,7 @@ class MainActivity : Activity() {
         panel.add(button(this, "RESET ALL SETTINGS", { confirmResetSettings() }, role = "danger"))
         panel.add(button(this, "BACK", ::dismissDialog, role = "primary"), gap = 0)
         val versionLabel =
-            label(this, session.settingsVersionText, 11f, muted, mono = true).apply {
+            label(this, session.settingsVersionText, 12f, muted, mono = true).apply {
                 tag = "settingsVersion"
             }
         panel.add(versionLabel)
@@ -1970,12 +1981,12 @@ class MainActivity : Activity() {
                 imeOptions = EditorInfo.IME_ACTION_DONE
             }
         val feedback =
-            label(this, "", 11f, soft).apply {
+            label(this, "", 12f, soft).apply {
                 visibility = View.GONE
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
         if (session.online)
-            panel.add(label(this, "Changing servers returns you to the room.", 11f, soft))
+            panel.add(label(this, "Changing servers returns you to the room.", 12f, soft))
         fun applyServer() {
             val previous = session.server
             val connected = session.online
@@ -2006,7 +2017,7 @@ class MainActivity : Activity() {
                 true
             }
         }
-        panel.add(label(this, "ONLINE SERVER", 10f, muted, mono = true), gap = 6)
+        panel.add(label(this, "ONLINE SERVER", 12f, muted, mono = true), gap = 6)
         panel.add(address)
         panel.add(button(this, "SAVE SERVER", ::applyServer))
         panel.add(feedback)
@@ -2026,7 +2037,7 @@ class MainActivity : Activity() {
         val color = paint(if (paired) session.localColorIndex else session.colorIndex)
         val section = column(this).apply { visibility = View.GONE }
         val contents = column(this)
-        val heading = label(this, "", 11f, color, true, mono = true)
+        val heading = label(this, "", 12f, color, true, mono = true)
         val seatHelp = label(this, "", 12f, soft)
         val keyboardDefaults =
             label(
@@ -2110,7 +2121,7 @@ class MainActivity : Activity() {
     private fun buildKeyBindings(panel: LinearLayout) {
         panel.removeAllViews()
         repeat(NativeControlBindings.layoutCount) { layout ->
-            panel.add(label(this, "KEYBOARD LAYOUT ${layout + 1}", 11f, soft, mono = true))
+            panel.add(label(this, "KEYBOARD LAYOUT ${layout + 1}", 12f, soft, mono = true))
             for (action in NativeControlAction.entries) {
                 val keyLabel = NativeControlBindings.label(session.keyboardBindings[layout, action])
                 val assign =
@@ -2315,7 +2326,7 @@ class MainActivity : Activity() {
             enabled: Boolean = true,
             set: (String) -> Unit,
         ): View {
-            panel.add(label(this, title, 10f, muted, mono = true))
+            panel.add(label(this, title, 12f, muted, mono = true))
             val options =
                 choice(values, values.indexOf(current).coerceAtLeast(0)) { set(values[it]) }
                     .apply {
@@ -2392,7 +2403,7 @@ class MainActivity : Activity() {
                 visibility = if (draft.teamMode == "teams") View.VISIBLE else View.GONE
             }
         val teams = teamSection!!
-        teams.add(label(this, "TEAM NAMES & PAINT", 10f, muted, mono = true))
+        teams.add(label(this, "TEAM NAMES & PAINT", 12f, muted, mono = true))
         repeat(4) { team ->
             val teamRow = row(this)
             val name =
@@ -2471,7 +2482,7 @@ class MainActivity : Activity() {
                     label(
                         this,
                         "${difficultyTitles[index].uppercase(java.util.Locale.ROOT)} BOT SPAWN RATE",
-                        10f,
+                        12f,
                         muted,
                         mono = true,
                     ),
@@ -2492,7 +2503,7 @@ class MainActivity : Activity() {
                 label(
                     this,
                     "1× averages one bot every 1.5 seconds per living human while the room has capacity. Shared limit: 16 roaming bots per human, 128 per room. Roster bots always play.",
-                    11f,
+                    12f,
                     muted,
                 ),
             )
@@ -2502,12 +2513,12 @@ class MainActivity : Activity() {
             label(
                 this,
                 if (draft.infinity) "INFINITY POWER-UPS" else "AVAILABLE POWER-UPS",
-                10f,
+                12f,
                 muted,
                 mono = true,
             ),
         )
-        powerSummary = label(this, PowerupHelp.summary(draft), 11f, soft).also { panel.add(it) }
+        powerSummary = label(this, PowerupHelp.summary(draft), 12f, soft).also { panel.add(it) }
         PowerupHelp.kinds.forEach { power ->
             if (draft.infinity) {
                 panel.add(label(this, PowerupHelp.title(power), 13f, accent, true), gap = 0)
@@ -2527,7 +2538,7 @@ class MainActivity : Activity() {
                     gap = 0,
                 )
             powerDescriptions[power] =
-                label(this, PowerupHelp.description(power, draft), 11f, soft).also {
+                label(this, PowerupHelp.description(power, draft), 12f, soft).also {
                     panel.add(it, gap = 3)
                 }
         }
@@ -2642,7 +2653,7 @@ class MainActivity : Activity() {
             )
         val winnerColor = outcome.winnerColor?.let(NativeStyle::mappedPaint) ?: accent
         val panel = column(this, 16)
-        panel.add(label(this, "MATCH COMPLETE", 10f, soft, mono = true))
+        panel.add(label(this, "MATCH COMPLETE", 12f, soft, mono = true))
         panel.add(
             label(
                 this,
@@ -2983,12 +2994,12 @@ class MainActivity : Activity() {
                 label(
                     this,
                     "A previous activation may have finished after its connection closed. You can review its saved key before choosing which account to use.",
-                    11f,
+                    12f,
                     soft,
                 ),
             )
         val activationButtons = mutableListOf<Button>()
-        panel.add(label(this, "IMPORT FROM ANOTHER DEVICE", 10f, muted, mono = true))
+        panel.add(label(this, "IMPORT FROM ANOTHER DEVICE", 12f, muted, mono = true))
         val key =
             field(this, "", "Paste account key", 45).apply {
                 inputType =
@@ -3002,7 +3013,7 @@ class MainActivity : Activity() {
             val reason =
                 if (resetPending) "A key reset is pending. Retry reset to finish it safely."
                 else "Return to the local room to import or reset a key."
-            panel.add(label(this, reason, 11f, muted))
+            panel.add(label(this, reason, 12f, muted))
         }
         var checked: CheckedAccount? = null
         var checking = false
@@ -3122,7 +3133,7 @@ class MainActivity : Activity() {
             label(
                 this,
                 "If a callsign is already yours on another device, copy its key now. Without the key, automatic recovery is impossible.",
-                11f,
+                12f,
                 muted,
             ),
         )
@@ -3224,12 +3235,12 @@ class MainActivity : Activity() {
         val panel = column(this, 16)
         panel.add(label(this, "Sidebar", 24f, accent, true))
         session.snapshot.matchStats?.let { report ->
-            panel.add(label(this, "MATCH REPORT", 10f, accent, mono = true))
+            panel.add(label(this, "MATCH REPORT", 12f, accent, mono = true))
             panel.add(
                 label(
                     this,
                     "${report.rounds} rounds, ${report.duration.toInt()} seconds",
-                    10f,
+                    12f,
                     muted,
                     mono = true,
                 ),
@@ -3254,7 +3265,7 @@ class MainActivity : Activity() {
                             label(
                                 this@MainActivity,
                                 if (player.bot) "BOT" else "HUMAN PILOT",
-                                10f,
+                                12f,
                                 muted,
                                 mono = true,
                             ),
@@ -3273,7 +3284,7 @@ class MainActivity : Activity() {
                     label(
                         this,
                         "${player.eliminations} eliminations, ${player.deaths} deaths, ${player.selfDestructs} self-destructs",
-                        11f,
+                        12f,
                         soft,
                     ),
                     gap = 3,
@@ -3284,21 +3295,21 @@ class MainActivity : Activity() {
                             label(
                                 this,
                                 "${player.captures} captures, ${player.flagReturns} returns",
-                                11f,
+                                12f,
                                 muted,
                             ),
                             gap = 0,
                         )
                     "koth" ->
                         playerPanel.add(
-                            label(this, "${player.hillSeconds.toInt()}s on hill", 11f, muted),
+                            label(this, "${player.hillSeconds.toInt()}s on hill", 12f, muted),
                             gap = 0,
                         )
                 }
                 panel.add(playerPanel)
             }
         }
-        panel.add(label(this, "LEADERBOARD", 10f, accent, mono = true))
+        panel.add(label(this, "LEADERBOARD", 12f, accent, mono = true))
         currentLeaders().forEachIndexed { index, player ->
             panel.add(standingsRow(player, index + 1, localSeat(player)))
         }
@@ -3341,7 +3352,7 @@ class MainActivity : Activity() {
             else session.rules.infinity || session.publicSelected
         val rules = session.rules.copy(infinity = infinity)
         val world = session.snapshot.world.takeIf { session.screen == Screen.PLAYING }
-        panel.add(label(this, "FIELD MANUAL", 10f, accent, mono = true))
+        panel.add(label(this, "FIELD MANUAL", 12f, accent, mono = true))
         panel.add(label(this, "Touch", 13f, text, true))
         panel.add(
             label(
@@ -3356,7 +3367,7 @@ class MainActivity : Activity() {
             label(
                 this,
                 if (infinity) "INFINITY" else session.modeTitle.uppercase(java.util.Locale.ROOT),
-                10f,
+                12f,
                 accent,
                 mono = true,
             ),
@@ -3371,7 +3382,7 @@ class MainActivity : Activity() {
                 soft,
             ),
         )
-        panel.add(label(this, "POWER-UPS", 10f, accent, mono = true))
+        panel.add(label(this, "POWER-UPS", 12f, accent, mono = true))
         panel.add(label(this, PowerupHelp.summary(rules, world), 12f, soft))
         for (kind in PowerupHelp.kinds) {
             val entry = column(this)
@@ -3487,13 +3498,13 @@ class MainActivity : Activity() {
         panel.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
         if (selecting)
             panel.add(
-                label(this, "Tap a tank to follow", 11f, soft).apply {
+                label(this, "Tap a tank to follow", 12f, soft).apply {
                     setPadding(dp(10), dp(4), dp(10), dp(4))
                 },
                 gap = 0,
             )
         panel.add(
-            label(this, "+1 per kill, -1 per death", 11f, soft).apply {
+            label(this, "+1 per kill, -1 per death", 12f, soft).apply {
                 setPadding(dp(10), dp(4), dp(10), dp(8))
             },
             gap = 0,
@@ -3534,13 +3545,13 @@ class MainActivity : Activity() {
                 label(
                     this,
                     difficultyTitle.uppercase(java.util.Locale.ROOT),
-                    10f,
+                    12f,
                     muted,
                     mono = true,
                 ),
                 gap = 0,
             )
-        if (following) identity.add(label(this, "FOLLOWING", 10f, accent, mono = true), gap = 0)
+        if (following) identity.add(label(this, "FOLLOWING", 12f, accent, mono = true), gap = 0)
         return row(this).apply {
             weighted(identity, gap = 8)
             addView(

@@ -1017,7 +1017,8 @@ constructor(context: Context, attributes: AttributeSet? = null) :
                 paint.alpha = 255
             }
             if (numbers && count != null) {
-                countPaint.textSize = max(10 * size / 24, 10 * textScale / zoom)
+                countPaint.textSize =
+                    max(10 * size / 24, ArenaTypography.minimumTextSize * textScale / zoom)
                 val text = countText.getOrNull(count) ?: count.toString()
                 if (countFontSize != countPaint.textSize) {
                     countFontSize = countPaint.textSize

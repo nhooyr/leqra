@@ -5,12 +5,13 @@ const { readFileSync } = require("node:fs")
 const { assetPath } = require("./web_assets.cjs")
 const css = readFileSync(assetPath("style.css"), "utf8")
 
-test("UI typography has a ten CSS pixel floor without reducing larger declarations", () => {
-  assert.match(css, /\s*:\s*root\s*\{\s*[^}]*--min-font-size\s*:\s*10px;\s*/)
+test("UI typography has a twelve CSS pixel floor without reducing larger declarations", () => {
+  const minimum = 12
+  assert.match(css, /\s*:\s*root\s*\{\s*[^}]*--min-font-size\s*:\s*12px;\s*/)
   const small = []
   for (const match of css.matchAll(/(?:^|[;{])\s*(font(?:-size)?)\s*:\s*([^;}]+)/g)) {
     for (const value of match[2].matchAll(/(?<![\w.-])(\d+(?:\.\d+)?)px/g))
-      if (Number(value[1]) < 10) small.push(match[0])
+      if (Number(value[1]) < minimum) small.push(match[0])
   }
   assert.deepEqual(
     small,

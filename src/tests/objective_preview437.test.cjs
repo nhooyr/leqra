@@ -11,14 +11,25 @@ function declaration(name) {
 }
 function boot(gameMode, network = false) {
   const calls = [],
+    scales = [],
     noop = () => {},
+    ctxScale = (scale) => scales.at(-1) * scale,
     ctx = new Proxy(
       {
+        save() {
+          scales.push(scales.at(-1) ?? 1)
+        },
+        restore() {
+          scales.pop()
+        },
+        scale(x) {
+          scales[scales.length - 1] *= x
+        },
         arc(...args) {
           calls.push(["arc", ...args])
         },
         fillText(...args) {
-          calls.push(["text", ...args])
+          calls.push(["text", ...args, ctxScale(parseFloat(this.font.split(" ")[1]))])
         },
       },
       { get: (target, key) => target[key] ?? noop },
@@ -95,5 +106,17 @@ test("objective preview visibility still excludes lobbies and sudden-death objec
     s.phase = "matchOver"
     objective.suddenDeath = true
     assert.deepEqual(draw(), [])
+  }
+})
+
+test("hill text and flag numbers are readable without outgrowing zoomed-out markers", () => {
+  for (const mode of ["ctf", "koth"]) {
+    const { s, draw } = boot(mode)
+    for (const zoom of [0.05, 0.2, 0.7, 1]) {
+      s.scale = zoom
+      const texts = draw().filter(([kind]) => kind === "text")
+      assert.equal(texts.length, mode === "ctf" ? 2 : 1)
+      for (const [, , , , size] of texts) assert.ok(size * zoom >= 12 - 1e-8 && size * zoom <= 13.5 + 1e-8)
+    }
   }
 })

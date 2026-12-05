@@ -3,9 +3,11 @@ package com.leqra.core
 import kotlin.math.max
 
 object ArenaTypography {
+    const val minimumTextSize = 12f
+
     /** Screen-space size shared by tank identities and their death notices. */
     fun labelSize(zoom: Double, infinity: Boolean, fontScale: Double = 1.0): Double =
-        max(10 * max(1.0, fontScale), (if (infinity) 11 else 10) * zoom)
+        max(minimumTextSize * max(1.0, fontScale), (if (infinity) 11 else 10) * zoom)
 }
 
 data class DeathNotice(val killer: String, val color: String) {

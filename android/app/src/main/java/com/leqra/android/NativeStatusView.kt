@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.leqra.android.NativeStyle.dp
 import com.leqra.core.ArenaSnapshot
+import com.leqra.core.ArenaTypography.minimumTextSize
 import com.leqra.core.PilotIdentity
 import java.util.Locale
 import kotlin.math.ceil
@@ -33,15 +34,15 @@ internal fun performanceReadout(
 
 /** Stable three-column arena chrome matching the native iOS status bar. */
 internal class NativeStatusView(context: Context, openScores: () -> Unit) : LinearLayout(context) {
-    private val title = NativeStyle.label(context, "INFINITY", 10f, NativeStyle.text, mono = true)
-    private val count = NativeStyle.label(context, "", 10f, NativeStyle.muted, mono = true)
-    private val score = NativeStyle.label(context, "", 10f, NativeStyle.accent, mono = true)
+    private val title = NativeStyle.label(context, "INFINITY", 12f, NativeStyle.text, mono = true)
+    private val count = NativeStyle.label(context, "", 12f, NativeStyle.muted, mono = true)
+    private val score = NativeStyle.label(context, "", 12f, NativeStyle.accent, mono = true)
     private val finitePerformance =
-        NativeStyle.label(context, "", 10f, NativeStyle.accent, mono = true)
+        NativeStyle.label(context, "", 12f, NativeStyle.accent, mono = true)
     private val infinityPerformance =
-        NativeStyle.label(context, "", 10f, NativeStyle.accent, mono = true)
-    private val round = NativeStyle.label(context, "", 10f, NativeStyle.text, mono = true)
-    private val clock = NativeStyle.label(context, "", 10f, NativeStyle.accent, mono = true)
+        NativeStyle.label(context, "", 12f, NativeStyle.accent, mono = true)
+    private val round = NativeStyle.label(context, "", 12f, NativeStyle.text, mono = true)
+    private val clock = NativeStyle.label(context, "", 12f, NativeStyle.accent, mono = true)
     private val left = LinearLayout(context)
     private val middle = LinearLayout(context)
     private val rawValues = HashMap<TextView, CharSequence>()
@@ -50,7 +51,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     private val scores =
         Button(context).apply {
             text = "LEADERBOARD"
-            textSize = 10f
+            textSize = minimumTextSize
             isAllCaps = false
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(NativeStyle.accent)
@@ -189,7 +190,6 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     private fun showMode(infinity: Boolean, preview: Boolean) {
         val height = context.dp(if (inline) 32 else if (preview) 52 else 39)
         if (minimumHeight != height) minimumHeight = height
-        score.textSize = if (infinity) 10f else 12f
         val finiteVisibility = if (infinity) View.GONE else View.VISIBLE
         round.visibility = finiteVisibility
         clock.visibility = finiteVisibility

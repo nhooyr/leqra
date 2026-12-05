@@ -20,6 +20,7 @@ import com.leqra.android.NativeStyle.column
 import com.leqra.android.NativeStyle.dp
 import com.leqra.android.NativeStyle.label
 import com.leqra.android.NativeStyle.row
+import kotlin.math.ceil
 
 /** Shared gameplay header, including the static screenshot presentation. */
 internal class NativeGameHeader(
@@ -33,7 +34,7 @@ internal class NativeGameHeader(
 ) : LinearLayout(context) {
     private val brand = row(context)
     private val brandMark = NativeStyle.brandIcon(context)
-    private val brandSubtitle = label(context, "TANK ARENA", 10f, NativeStyle.muted, mono = true)
+    private val brandSubtitle = label(context, "TANK ARENA", 12f, NativeStyle.muted, mono = true)
     private val roomButton =
         button(context, "ROOM", openRoom, role = "share").apply {
             minimumWidth = 0
@@ -53,6 +54,7 @@ internal class NativeGameHeader(
         }
     private val menuButton = iconButton(openMenu)
     private val spacer = View(context)
+    private val versionMark = context.getDrawable(R.drawable.ic_github)
     private val statusScroll =
         HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -81,15 +83,18 @@ internal class NativeGameHeader(
         brand.add(names, width = -2, gap = 0)
         add(brand, width = -2, gap = 0)
         add(
-            label(context, BuildConfig.VERSION_NAME, 10f, NativeStyle.muted, mono = true).apply {
+            label(context, BuildConfig.VERSION_NAME, 12f, NativeStyle.muted, mono = true).apply {
                 versionBadge = this
                 contentDescription = "View leqra on GitHub"
+                tooltipText = "leqra ${BuildConfig.VERSION_NAME}"
                 gravity = Gravity.CENTER_VERTICAL
+                foregroundGravity = Gravity.CENTER
+                setSingleLine()
                 minHeight = context.dp(32)
                 minimumWidth = context.dp(32)
                 setPaddingRelative(context.dp(5), 0, context.dp(5), 0)
                 compoundDrawablePadding = context.dp(4)
-                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_github, 0, 0, 0)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(versionMark, null, null, null)
                 background = background(context, NativeStyle.surface, 8, 0xff34434a.toInt())
                 isClickable = true
                 isFocusable = true
@@ -142,14 +147,8 @@ internal class NativeGameHeader(
             combinedStatus && widthDp < 960 ||
                 widthDp < (if (sidebarVisible) 390 else 375) ||
                 (roomCode != null && widthDp < 500)
-        val compactVersion = combinedStatus && widthDp < 960
-        val version = if (compactVersion) "" else BuildConfig.VERSION_NAME
-        if (versionBadge.text.toString() != version) versionBadge.text = version
-        versionBadge.tooltipText = "leqra ${BuildConfig.VERSION_NAME}"
-        versionBadge.contentDescription =
-            if (compactVersion) "View leqra ${BuildConfig.VERSION_NAME} on GitHub"
-            else "View leqra on GitHub"
-        status?.configureInline(combinedStatus, compactVersion)
+        val compactTablet = combinedStatus && widthDp < 960
+        status?.configureInline(combinedStatus, compactTablet)
         if (combinedStatus)
             status?.leaderboardButton?.let {
                 if (it.parent !== this) {
@@ -158,9 +157,7 @@ internal class NativeGameHeader(
                 }
                 (it.layoutParams as LayoutParams).marginEnd = context.dp(4)
             }
-        brandSubtitle.visibility =
-            if (combinedStatus || landscape || (compact && sidebarVisible)) View.GONE
-            else View.VISIBLE
+        brandSubtitle.visibility = if (combinedStatus || landscape || compact) GONE else VISIBLE
         brandMark.visibility = if (compact && !combinedStatus) GONE else VISIBLE
         val markSize = context.dp(if (combinedStatus) 28 else 36)
         if (brandMark.layoutParams.width != markSize) {
@@ -175,6 +172,7 @@ internal class NativeGameHeader(
         if (brand.paddingEnd != brandGap) brand.setPaddingRelative(0, 0, brandGap, 0)
         roomButton.visibility = if (roomCode == null) GONE else VISIBLE
         if (roomCode != null) roomButton.contentDescription = "Room $roomCode"
+        updateVersionBadge(compactTablet || (!combinedStatus && !versionFits(widthDp)))
         if (soundMuted != muted) {
             soundMuted = muted
             soundButton.displayIcon(
@@ -198,6 +196,44 @@ internal class NativeGameHeader(
                 if (playing) "Pause game" else "Controls",
             )
         }
+    }
+
+    private fun versionFits(widthDp: Float): Boolean {
+        val visibleWidth =
+            listOf(brand, roomButton, soundButton, fullscreenButton, sidebarButton, menuButton)
+                .filter { it.visibility == VISIBLE }
+                .sumOf {
+                    val explicitWidth = it.layoutParams.width
+                    if (explicitWidth > 0) explicitWidth
+                    else {
+                        it.measure(0, 0)
+                        it.measuredWidth
+                    }
+                }
+        val versionWidth =
+            ceil(versionBadge.paint.measureText(BuildConfig.VERSION_NAME)).toInt() +
+                versionBadge.paddingLeft +
+                versionBadge.paddingRight +
+                (versionMark?.intrinsicWidth ?: 0) +
+                versionBadge.compoundDrawablePadding
+        return paddingLeft + visibleWidth + versionWidth + paddingRight <=
+            widthDp * resources.displayMetrics.density
+    }
+
+    private fun updateVersionBadge(iconOnly: Boolean) {
+        val version = if (iconOnly) "" else BuildConfig.VERSION_NAME
+        if (versionBadge.text.toString() == version) return
+        versionBadge.text = version
+        versionBadge.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (iconOnly) null else versionMark,
+            null,
+            null,
+            null,
+        )
+        versionBadge.foreground = if (iconOnly) context.getDrawable(R.drawable.ic_github) else null
+        versionBadge.contentDescription =
+            if (iconOnly) "View leqra ${BuildConfig.VERSION_NAME} on GitHub"
+            else "View leqra on GitHub"
     }
 
     private fun iconButton(action: () -> Unit) =

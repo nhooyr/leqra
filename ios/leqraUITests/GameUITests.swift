@@ -188,7 +188,7 @@ final class GameUITests: XCTestCase {
                 let rendered = XCTNSPredicateExpectation(
                     predicate: NSPredicate { _, _ in
                         let values = self.p2InputState(stage)
-                        return values["noticeCount"] == 1 && (values["nameFont"] ?? 0) >= 10
+                        return values["noticeCount"] == 1 && (values["nameFont"] ?? 0) >= 12
                             && abs((values["noticeFont"] ?? 0) - (values["nameFont"] ?? -1)) < 0.01
                     }, object: stage)
                 XCTAssertEqual(XCTWaiter.wait(for: [rendered], timeout: 10), .completed)
@@ -372,6 +372,39 @@ final class GameUITests: XCTestCase {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: stage)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
         app.terminate()
+    }
+
+    @MainActor
+    func testEightScoresFitNarrowPhoneStatus() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("The tablet header scrolls horizontally.")
+        }
+        let app = launch(arguments: [
+            "--probe-native-layout", "--probe-content-width", "320", "--probe-audio-off", "-showFPS", "YES",
+        ])
+        defer { app.terminate() }
+        selectPublic(false, in: app)
+        selectMode("elimination", in: app)
+        openPlayers(in: app)
+        let addBot = app.buttons["Add bot"]
+        for _ in 0..<4 {
+            reveal(addBot, in: app)
+            addBot.tap()
+        }
+        play(in: app)
+        let status = app.descendants(matching: .any)["arenaStatusBar"].firstMatch
+        XCTAssertLessThanOrEqual(status.frame.width, 321)
+        let scores = status.staticTexts.matching(identifier: "0")
+        XCTAssertEqual(scores.count, 8)
+        let visible = status.frame.insetBy(dx: -1, dy: -1)
+        for score in scores.allElementsBoundByIndex {
+            XCTAssertGreaterThan(score.frame.width, 0)
+            XCTAssertTrue(visible.contains(score.frame))
+        }
+        let round = status.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'ROUND'")).firstMatch
+        XCTAssertTrue(round.exists)
+        XCTAssertTrue(visible.contains(round.frame))
+        capture(app, name: "Eight scores in the 320-point match header")
     }
 
     @MainActor

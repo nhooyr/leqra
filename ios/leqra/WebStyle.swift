@@ -9,8 +9,10 @@ enum WebStyle {
     static let accent = Color(hex: "#40d5ff"), accentWash = Color(hex: "#102e3d"),
         green = Color(hex: "#39ff88")
     static let danger = Color(hex: "#ff4f5f")
-    static func mono(_ size: CGFloat = 10, weight: Font.Weight = .regular) -> Font {
-        .system(size: max(10, size), weight: weight, design: .monospaced)
+    static func mono(
+        _ size: CGFloat = CGFloat(ArenaTypography.minimumSize), weight: Font.Weight = .regular
+    ) -> Font {
+        .system(size: max(CGFloat(ArenaTypography.minimumSize), size), weight: weight, design: .monospaced)
     }
     static func paint(_ index: Int) -> Color {
         Color(hex: GamePalette.displayColors[GamePalette.index(index)])
@@ -84,7 +86,7 @@ struct WebButtonStyle: ButtonStyle {
         configuration.label
             .font(
                 kind == .share || kind == .text
-                    ? WebStyle.mono() : .system(size: compact ? 10 : 12, weight: .bold)
+                    ? WebStyle.mono() : .system(size: CGFloat(ArenaTypography.minimumSize), weight: .bold)
             )
             .foregroundStyle(ink)
             .frame(maxWidth: kind == .text ? nil : .infinity)

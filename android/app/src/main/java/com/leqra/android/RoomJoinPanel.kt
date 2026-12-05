@@ -67,7 +67,7 @@ internal fun roomJoinPanel(
                 setTextColor(NativeStyle.text)
                 isChecked = draft.spectating
             }
-        add(label(context, "CALLSIGN", 10f, NativeStyle.muted, mono = true))
+        add(label(context, "CALLSIGN", 12f, NativeStyle.muted, mono = true))
         add(
             row(context).apply {
                 weighted(pilot)
@@ -88,11 +88,11 @@ internal fun roomJoinPanel(
             },
         )
         val feedback =
-            label(context, "", 11f, NativeStyle.danger).apply {
+            label(context, "", 12f, NativeStyle.danger).apply {
                 minHeight = context.dp(14)
             }
         add(feedback)
-        add(label(context, "ROOM NAME OR CODE", 10f, NativeStyle.muted, mono = true))
+        add(label(context, "ROOM NAME OR CODE", 12f, NativeStyle.muted, mono = true))
         add(code)
         add(spectator)
         val action =
@@ -109,7 +109,7 @@ internal fun roomJoinPanel(
                 role = "primary",
             )
         add(action)
-        val help = label(context, "", 11f, NativeStyle.soft)
+        val help = label(context, "", 12f, NativeStyle.soft)
         add(help, gap = 0)
         fun update() {
             val name = pilot.text.toString().trim()

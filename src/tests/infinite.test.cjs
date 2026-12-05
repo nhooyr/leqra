@@ -97,8 +97,12 @@ function harness(
           moveTo(x, y) {
             if (x === 41 && y === -6) markers.push({ angle, color: this.strokeStyle })
           },
-          fillText(text, x, y) {
-            labels.push({ text, x, y, color: this.fillStyle })
+          measureText(text) {
+            const size = Number(/([\d.]+)px/.exec(this.font)?.[1]) || 12
+            return { width: [...text].length * size * 0.6 }
+          },
+          fillText(text, x, y, maxWidth) {
+            labels.push({ text, x, y, color: this.fillStyle, font: this.font, maxWidth })
           },
           stroke() {
             strokes.push(this.strokeStyle)
@@ -331,6 +335,8 @@ function harness(
   vm.runInContext(readFileSync(assetPath("netcode.js"), "utf8"), context)
   window.leqraNet = context.leqraNet
   const game = readFileSync(assetPath("game.js"), "utf8")
+  vm.runInContext(extractFunction(game, "wrapTankLabel"), context)
+  window.leqraInfinityArt.wrapTankLabel = context.wrapTankLabel
   const spawnStart = sourceIndex(game, "function infinityBotSpawnRates(")
   vm.runInContext(game.slice(spawnStart, functionEnd(game, spawnStart)), context)
   window.leqraInfinityArt.infinityBotSpawnRates = context.infinityBotSpawnRates
@@ -2334,6 +2340,24 @@ test("Infinity local tank labels use both callsigns and retain their own halos a
     [colors[4], colors[7], colors[4], colors[7]],
     "persistent local halos retain the selected colors after spawn protection",
   )
+  infinity.close()
+})
+
+test("narrow Infinity split-screen badges wrap complete callsigns at 12px", () => {
+  const { infinity, byID, advance, labels } = harness(undefined, true)
+  const canvas = byID("infiniteCanvas")
+  canvas.clientWidth = 220
+  canvas.clientHeight = 180
+  const names = ["Long pilot name", "Wing commander"]
+  infinity.start("offline", { name: names[0], localName: names[1] })
+  labels.length = 0
+  advance(1)
+  for (const [index, name] of names.entries()) {
+    const lines = labels.filter((label) => label.x === index * 110 + 18)
+    assert.ok(lines.length > 1)
+    assert.equal(lines.map((label) => label.text).join(""), `${name} (P${index + 1})`)
+    assert.ok(lines.every((label) => label.font.startsWith("bold 12px ") && label.maxWidth === undefined))
+  }
   infinity.close()
 })
 

@@ -16,6 +16,7 @@ import android.text.InputFilter
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import com.leqra.core.ArenaTypography.minimumTextSize
 import com.leqra.core.Callsigns
 import com.leqra.core.GamePalette
 
@@ -106,14 +107,14 @@ internal object NativeStyle {
     fun label(
         context: Context,
         value: String,
-        size: Float = 12f,
+        size: Float = minimumTextSize,
         color: Int = text,
         bold: Boolean = false,
         mono: Boolean = false,
     ) =
         TextView(context).apply {
             text = value
-            textSize = maxOf(10f, size)
+            textSize = maxOf(minimumTextSize, size)
             setTextColor(color)
             typeface =
                 Typeface.create(
@@ -133,7 +134,7 @@ internal object NativeStyle {
     ): Button =
         Button(context).apply {
             text = value
-            textSize = 12f
+            textSize = minimumTextSize
             isAllCaps = false
             typeface = Typeface.DEFAULT_BOLD
             minHeight = context.dp(44)
@@ -158,7 +159,6 @@ internal object NativeStyle {
                 setTextColor(NativeStyle.danger)
                 background = background(context, 0x1aff4f5f, 6, NativeStyle.danger)
             } else if (role == "share" || role == "text") {
-                textSize = 10f
                 typeface = Typeface.MONOSPACE
                 setTextColor(if (role == "share") accent else muted)
                 background =
@@ -311,7 +311,7 @@ internal object NativeStyle {
             )
             if (detail.isNotEmpty())
                 add(
-                    label(context, detail, 10f, accent, mono = true).apply {
+                    label(context, detail, 12f, accent, mono = true).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     },
                     width = -2,

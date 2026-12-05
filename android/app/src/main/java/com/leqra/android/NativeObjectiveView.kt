@@ -59,7 +59,7 @@ internal fun objectiveMessages(
 
 internal class NativeObjectiveView(context: Context) : LinearLayout(context) {
     private val labels =
-        List(2) { NativeStyle.label(context, "", 10f, NativeStyle.soft, mono = true) }
+        List(2) { NativeStyle.label(context, "", 12f, NativeStyle.soft, mono = true) }
     private var current: List<ObjectiveMessage> = emptyList()
 
     init {

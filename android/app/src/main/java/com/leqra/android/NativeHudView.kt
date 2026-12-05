@@ -10,6 +10,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import com.leqra.core.ArenaSnapshot
+import com.leqra.core.ArenaTypography.minimumTextSize
 import com.leqra.core.PilotReadout
 import kotlin.math.ceil
 import kotlin.math.max
@@ -59,12 +60,12 @@ internal class NativeHudView(context: Context) : View(context) {
     var fireAvailable = false
         private set
 
-    private val spectator = TextBlock(10f, false)
+    private val spectator = TextBlock()
     private val measurePaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
 
-    private fun textHeight(value: String, width: Float, size: Float = 10f): Float {
-        measurePaint.textSize = size * fontScale
+    private fun textHeight(value: String, width: Float): Float {
+        measurePaint.textSize = minimumTextSize * fontScale
         return StaticLayout.Builder.obtain(
                 value,
                 0,
@@ -81,7 +82,7 @@ internal class NativeHudView(context: Context) : View(context) {
     var contentUpdates = 0L
         private set
 
-    private inner class TextBlock(private val size: Float, bold: Boolean) {
+    private inner class TextBlock(bold: Boolean = false) {
         val ink =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface =
@@ -101,7 +102,7 @@ internal class NativeHudView(context: Context) : View(context) {
                 text = value
                 width = wantedWidth
                 scale = fontScale
-                ink.textSize = size * fontScale
+                ink.textSize = minimumTextSize * fontScale
                 layout =
                     StaticLayout.Builder.obtain(value, 0, value.length, ink, width)
                         .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -148,12 +149,12 @@ internal class NativeHudView(context: Context) : View(context) {
         var animateCooldown = false
         var cooldownTotal = .34
         var sampledNanos = 0L
-        val identity = TextBlock(11f, true)
-        val weapon = TextBlock(10f, false)
-        val buffs = TextBlock(10f, false)
-        val readiness = TextBlock(10f, false)
-        val ammunition = TextBlock(10f, false)
-        val lock = TextBlock(10f, true)
+        val identity = TextBlock(bold = true)
+        val weapon = TextBlock()
+        val buffs = TextBlock()
+        val readiness = TextBlock()
+        val ammunition = TextBlock()
+        val lock = TextBlock(bold = true)
 
         fun progressAt(nanos: Long): Double =
             if (animateCooldown)
@@ -314,7 +315,7 @@ internal class NativeHudView(context: Context) : View(context) {
             if (compact) {
                 val identityWidth = min(190f, cellWidth * .28f)
                 val identityHeight =
-                    textHeight(identity, identityWidth, 11f) +
+                    textHeight(identity, identityWidth) +
                         3f +
                         textHeight("⚠ HOMING LOCK", identityWidth)
                 val detailsWidth = cellWidth - identityWidth - 12f
@@ -352,9 +353,7 @@ internal class NativeHudView(context: Context) : View(context) {
                 val ammoWidth = min(112f, cellWidth * .4f)
                 val equipmentWidth = max(1f, cellWidth - ammoWidth - 10f)
                 val identityHeight =
-                    textHeight(identity, cellWidth, 11f) +
-                        3f +
-                        textHeight("⚠ HOMING LOCK", cellWidth)
+                    textHeight(identity, cellWidth) + 3f + textHeight("⚠ HOMING LOCK", cellWidth)
                 var equipment =
                     max(
                         textHeight("FIRE LEFT 3.0 / 3s", ammoWidth) + 6f,
@@ -669,7 +668,7 @@ internal class NativeHudView(context: Context) : View(context) {
 
     private fun compactReadinessWidth(width: Float, content: Content): Float {
         if (content.buffs.isEmpty()) return width
-        measurePaint.textSize = 10f * fontScale
+        measurePaint.textSize = minimumTextSize * fontScale
         return min(
             min(150f * fontScale, width * .58f),
             max(40f, measurePaint.measureText(content.readiness) + 2f),

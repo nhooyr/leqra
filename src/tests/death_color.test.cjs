@@ -72,7 +72,10 @@ test("death notice sizing follows tank labels at every arena zoom without repeat
     assert.equal(writes, previous)
   }
   const css = readFileSync(assetPath("style.css"), "utf8")
-  assert.match(css, /\.death-notice\.toast\s*\{\s*[^}]*font-size\s*:\s*var\(--tank-label-font-size,\s*10px\)/)
+  assert.match(
+    css,
+    /\.death-notice\.toast\s*\{\s*[^}]*font-size\s*:\s*var\(--tank-label-font-size,\s*var\(--min-font-size\)\)/,
+  )
 })
 test("death notices safely bold only the killer name and map every canonical tank color", () => {
   const { context: s, $ } = boot()

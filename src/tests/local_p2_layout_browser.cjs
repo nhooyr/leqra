@@ -22,6 +22,7 @@ const profiles = [
   [768, 1024],
   [1024, 768],
   [500, 768, true, 768, 1024],
+  [850, 540, false],
   [1280, 900, false],
 ].filter(([width]) => !widthFilter || widthFilter === width)
 const names = ["WIDE PILOT ALPHA", "WIDE PILOT BRAVO"]
@@ -58,7 +59,7 @@ async function checkStatusPlacement(page, arena, label) {
         .map(rect),
       brand: rect(header.querySelector(".brand")),
       actions: rect(header.querySelector(".header-right")),
-      statusText: [...status.querySelectorAll("span,strong,h2,button")]
+      statusText: [...status.querySelectorAll(".arena-title, span, strong, h2, button")]
         .filter((node) => node.getClientRects().length && !node.hidden && node.textContent.trim())
         .map((node) => ({
           text: node.textContent,
@@ -101,7 +102,7 @@ async function checkStatusPlacement(page, arena, label) {
     assert.ok(data.status.top >= data.header.bottom - 1, label + " arena status overlaps the main header")
   }
   for (const text of data.statusText) {
-    assert.ok(text.font >= 10, label + " status text too small: " + text.text)
+    assert.ok(text.font >= 12, label + " status text too small: " + text.text)
     if (!text.icon) assert.equal(text.overflow, false, label + " status text clipped: " + text.text)
   }
   assert.ok(data.status.bottom <= data.height + 1, label + " status outside viewport")
@@ -294,7 +295,7 @@ async function checkHUD(page, arena, variant, label) {
       label + " buffs missing",
     )
     for (const item of panel.text) {
-      assert.ok(item.font >= 10, label + " tiny text " + item.text)
+      assert.ok(item.font >= 12, label + " tiny text " + item.text)
       assert.ok(item.sw <= item.w + 1 && item.sh <= item.h + 1, label + " clipped " + item.text)
       assert.ok(
         item.rect.left >= panel.rect.left - 1 &&
@@ -347,6 +348,18 @@ async function checkHUD(page, arena, variant, label) {
       }, names)
       for (const variant of ["equipment", "machine"])
         await checkHUD(page, "fixed", variant, name + " " + width + "x" + height + " fixed " + variant)
+      if (!touch && height <= 600) {
+        await page.locator("#pauseBtn").click()
+        const menu = page.locator("#onlineMenuScreen")
+        await menu.waitFor({ state: "visible" })
+        const card = await menu.boundingBox()
+        const stage = await page.locator("#overlay").boundingBox()
+        assert.ok(
+          card.y >= stage.y && card.y + card.height <= stage.y + stage.height + 1,
+          name + " short-window pause border is clipped",
+        )
+        await menu.locator("#onlineReturnBtn").click()
+      }
       await page.evaluate(
         (names) =>
           window.leqraInfinity.start("offline", {

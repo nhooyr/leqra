@@ -135,6 +135,7 @@ final class GameScene: SKScene {
     private var objectiveState: ArenaObjectives?
     private var objectivePaint: [Int: Int] = [:]
     private var objectiveCarriers = ""
+    private var objectiveZoom: CGFloat = 0
     private var seenEffects = Set<Int>()
     private var liveEffects: [TransientEffectNode] = []
     private var effectPool: [TransientEffectNode] = []
@@ -1243,11 +1244,14 @@ final class GameScene: SKScene {
             objectives?.flags.compactMap { flag in
                 tanks.first { $0.id == flag.carrier }.map { "\($0.id):\($0.x):\($0.y)" }
             }.joined() ?? ""
-        guard objectives != objectiveState || teamPaint != objectivePaint || carries != objectiveCarriers
+        guard
+            objectives != objectiveState || teamPaint != objectivePaint || carries != objectiveCarriers
+                || (objectives != nil && objectiveZoom != zoom)
         else { return }
         objectiveState = objectives
         objectivePaint = teamPaint
         objectiveCarriers = carries
+        objectiveZoom = zoom
         objectiveLayer.removeAllChildren()
         guard let objectives, !objectives.suddenDeath else { return }
         func teamColor(_ team: Int) -> UIColor { Palette.tank(teamPaint[team] ?? max(0, team - 1)) }
@@ -1268,7 +1272,7 @@ final class GameScene: SKScene {
             objectiveLayer.addChild(hill)
             let label = SKLabelNode(fontNamed: "Menlo-Bold")
             label.text = objectives.contested ? "CONTESTED" : "HILL"
-            label.fontSize = max(10, 10 / zoom)
+            label.fontSize = max(10, CGFloat(ArenaTypography.minimumSize) / zoom)
             label.fontColor = color
             label.verticalAlignmentMode = .center
             hill.addChild(label)
@@ -1599,7 +1603,7 @@ private final class TankNode: SKNode {
         nameLabel.horizontalAlignmentMode = .center
         nameLabel.position.y = 3
         warningLabel.fontColor = UIColor(hex: 0xffc46b)
-        warningLabel.fontSize = 10
+        warningLabel.fontSize = CGFloat(ArenaTypography.minimumSize)
         warningLabel.numberOfLines = 0
         warningLabel.preferredMaxLayoutWidth = 180
         warningLabel.verticalAlignmentMode = .bottom
@@ -1830,7 +1834,7 @@ private final class PowerBadgeNode: SKNode {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func update(size: CGFloat, zoom: CGFloat, count: Int?, remaining: Double, warning: Double) {
-        let nextFontSize = max(10 * size / 24, 10 / max(0.05, zoom))
+        let nextFontSize = max(10 * size / 24, CGFloat(ArenaTypography.minimumSize) / max(0.05, zoom))
         let changed = previousSize != size || previousFontSize != nextFontSize || previousCount != count
         if previousSize != size { art.size = CGSize(width: size, height: size) }
         let fade = min(1, max(0, remaining / warning))
@@ -2437,7 +2441,8 @@ private enum NativeArt {
             context.drawPath(using: .fillStroke)
             let text = String(team) as NSString
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.monospacedSystemFont(ofSize: 10, weight: .black),
+                .font: UIFont.monospacedSystemFont(
+                    ofSize: CGFloat(ArenaTypography.minimumSize), weight: .black),
                 .foregroundColor: UIColor(hex: 0x0d1823),
             ]
             let size = text.size(withAttributes: attributes)

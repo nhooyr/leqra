@@ -47,8 +47,8 @@ class NativeChromeTest {
             val context = instrumentation.targetContext
             var openedGitHub = false
             val header = NativeGameHeader(context, { openedGitHub = true }, {}, {})
-            header.display(false, 320f, false, false, roomCode = "PARITY")
-            layout(header, context.dp(320), context.dp(54))
+            header.display(false, 360f, false, false, roomCode = "PARITY")
+            layout(header, context.dp(360), context.dp(54))
 
             val badge =
                 (0 until header.childCount)
@@ -70,8 +70,8 @@ class NativeChromeTest {
             var openedSidebar = false
             val header =
                 NativeGameHeader(context, {}, {}, {}, openSidebar = { openedSidebar = true })
-            header.display(false, 375f, false, false, roomCode = "PARITY")
-            layout(header, context.dp(375), context.dp(54))
+            header.display(false, 400f, false, false, roomCode = "PARITY")
+            layout(header, context.dp(400), context.dp(54))
             val views = (0 until header.childCount).map(header::getChildAt)
             val sidebar = views.single { it.contentDescription == "Open sidebar" }
             val controls = views.single { it.contentDescription == "Controls" }
@@ -88,6 +88,37 @@ class NativeChromeTest {
             assertEquals(BuildConfig.VERSION_NAME, badge.text.toString())
             assertTrue(sidebar.performClick())
             assertTrue(openedSidebar)
+        }
+    }
+
+    @Test
+    fun narrowHeadersFitAllActionsAtLargerTextSize() {
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            for (widthDp in listOf(320, 375, 390, 430)) {
+                for (roomCode in listOf(null, "PARITY")) {
+                    val header = NativeGameHeader(context, {}, {}, {}, openSidebar = {})
+                    header.display(false, widthDp.toFloat(), false, false, roomCode = roomCode)
+                    layout(header, context.dp(widthDp), context.dp(54))
+                    for (index in 0 until header.childCount) {
+                        val child = header.getChildAt(index)
+                        if (child.visibility != View.VISIBLE) continue
+                        assertTrue(
+                            "Header action fits at ${widthDp}dp with room $roomCode",
+                            child.right <= header.width - header.paddingRight,
+                        )
+                        if (child !is TextView || child.text.isEmpty()) continue
+                        val contentWidth =
+                            child.width - child.compoundPaddingLeft - child.compoundPaddingRight
+                        assertEquals(
+                            "Header label fits one line at ${widthDp}dp",
+                            1,
+                            child.lineCount,
+                        )
+                        assertTrue(child.layout.getLineWidth(0) <= contentWidth + 1)
+                    }
+                }
+            }
         }
     }
 

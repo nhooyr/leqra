@@ -74,13 +74,13 @@ internal class RoundAnnouncementSequence {
 internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) {
     private val sequence = RoundAnnouncementSequence()
     private val card = NativeStyle.column(context, 10).apply { gravity = Gravity.CENTER }
-    private val heading = NativeStyle.label(context, "", 10f, NativeStyle.soft, mono = true)
+    private val heading = NativeStyle.label(context, "", 12f, NativeStyle.soft, mono = true)
     private val title =
         NativeStyle.label(context, "", 72f, NativeStyle.accent, true).apply {
             gravity = Gravity.CENTER
         }
     private val detail =
-        NativeStyle.label(context, "", 11f, NativeStyle.soft).apply { gravity = Gravity.CENTER }
+        NativeStyle.label(context, "", 12f, NativeStyle.soft).apply { gravity = Gravity.CENTER }
     private val resultBackground =
         NativeStyle.background(context, 0xf2192127.toInt(), 6, 0xff34434a.toInt())
     private var current: RoundAnnouncement? = null

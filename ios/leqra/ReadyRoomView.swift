@@ -133,9 +133,9 @@ struct ReadyRoomView: View {
                     : session.status.isEmpty
                         ? "Room connected. Invite friends or deploy tanks." : session.status
             )
-            .font(.system(size: 11)).lineSpacing(4).foregroundStyle(WebStyle.soft)
+            .font(.system(size: 12)).lineSpacing(4).foregroundStyle(WebStyle.soft)
             if !publicSelected {
-                Text(session.room?.startError ?? session.localInfinityStartError).font(.system(size: 11))
+                Text(session.room?.startError ?? session.localInfinityStartError).font(.system(size: 12))
                     .foregroundStyle(WebStyle.danger)
                     .fixedSize(horizontal: false, vertical: true).frame(
                         maxWidth: .infinity, minHeight: 28, alignment: .topLeading)
@@ -146,7 +146,7 @@ struct ReadyRoomView: View {
     private var configuration: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Text(session.identity).font(WebStyle.mono(11, weight: .bold)).foregroundStyle(
+                Text(session.identity).font(WebStyle.mono(weight: .bold)).foregroundStyle(
                     WebStyle.paint(session.colorIndex))
                 Text("callsign").font(WebStyle.mono()).foregroundStyle(WebStyle.muted)
             }
@@ -187,7 +187,7 @@ struct ReadyRoomView: View {
                                 "Survival supports up to four squad tanks. Remove a bot before changing modes."
                             ).hidden().accessibilityHidden(true)
                             Text(session.roomSetupError).accessibilityIdentifier("roomSetupError")
-                        }.font(.system(size: 11)).foregroundStyle(WebStyle.danger)
+                        }.font(.system(size: 12)).foregroundStyle(WebStyle.danger)
                             .fixedSize(horizontal: false, vertical: true).frame(
                                 maxWidth: .infinity, alignment: .leading)
                         // Measure every mode's wrapped copy at the current width.
@@ -198,7 +198,7 @@ struct ReadyRoomView: View {
                                     .accessibilityHidden(mode != session.selectedMode)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                        }.font(.system(size: 10)).foregroundStyle(WebStyle.soft).frame(
+                        }.font(.system(size: 12)).foregroundStyle(WebStyle.soft).frame(
                             maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 6) {
                             Button("Rules") { session.showRules = true }
@@ -267,9 +267,9 @@ struct ReadyRoomView: View {
                 } label: {
                     VStack(spacing: 6) {
                         Image(systemName: mode.symbol).font(.system(size: 20)).frame(height: 24)
-                        Text(mode.short).font(.system(size: 10, weight: .semibold)).multilineTextAlignment(
+                        Text(mode.short).font(.system(size: 12, weight: .semibold)).multilineTextAlignment(
                             .center
-                        ).frame(minHeight: 25)
+                        ).fixedSize(horizontal: false, vertical: true).frame(minHeight: 30)
                     }.frame(maxWidth: .infinity).padding(.vertical, 8)
                         .foregroundStyle(session.selectedMode == mode ? WebStyle.accent : WebStyle.muted)
                         .background(
@@ -342,7 +342,7 @@ struct ReadyRoomView: View {
                     ? "Keyboard layout 1 controls P1. Keyboard layout 2 controls P2."
                     : "Touch controls P1. Keyboard/mouse controls P2."
             )
-            .font(.system(size: 11)).foregroundStyle(WebStyle.soft).fixedSize(
+            .font(.system(size: 12)).foregroundStyle(WebStyle.soft).fixedSize(
                 horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(
             WebStyle.sunken, in: RoundedRectangle(cornerRadius: 7))
@@ -409,12 +409,12 @@ struct LocalBotRow: View {
             HStack {
                 Picker("Difficulty", selection: $bot.difficulty) {
                     ForEach(BotDifficulty.allCases, id: \.rawValue) { Text($0.displayName).tag($0.rawValue) }
-                }.font(.system(size: 11))
+                }.font(.system(size: 12))
                 Spacer()
                 if teams {
                     Picker("Team", selection: $bot.team) {
                         ForEach(1...4, id: \.self) { Text("Team \($0)").tag($0) }
-                    }.font(.system(size: 11))
+                    }.font(.system(size: 12))
                 }
             }
             PaintChoices(selected: bot.colorIndex) { bot.colorIndex = $0 }
@@ -580,7 +580,7 @@ struct CallsignFeedback: View {
                 )
                 .accessibilityHidden(!(taken || reserved)).frame(height: 20, alignment: .leading)
                 .accessibilityIdentifier(seat == 1 ? "generateLocalCallsign" : "generateCallsign")
-        }.font(.system(size: 10)).buttonStyle(.plain).foregroundStyle(WebStyle.accent)
+        }.font(.system(size: 12)).buttonStyle(.plain).foregroundStyle(WebStyle.accent)
             .frame(maxWidth: .infinity, alignment: .leading).frame(height: 60, alignment: .topLeading)
     }
 }

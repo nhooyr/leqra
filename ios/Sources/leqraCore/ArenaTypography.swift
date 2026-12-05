@@ -1,9 +1,11 @@
 import Foundation
 
 public enum ArenaTypography {
+    public static let minimumSize = 12.0
+
     /// Screen-space size shared by tank identities and their death notices.
     public static func labelSize(zoom: Double, infinity: Bool, fontScale: Double = 1) -> Double {
-        max(10 * max(1, fontScale), (infinity ? 11 : 10) * zoom)
+        max(minimumSize * max(1, fontScale), (infinity ? 11 : 10) * zoom)
     }
 }
 

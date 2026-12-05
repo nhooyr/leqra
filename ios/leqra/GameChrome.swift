@@ -74,7 +74,7 @@ struct GameHeader: View {
             } else {
                 if let room = session.room, !showcase {
                     Button("ROOM") { if session.screen == .playing { session.setPaused(true) } }
-                        .font(WebStyle.mono(10, weight: .bold)).foregroundStyle(WebStyle.accent).padding(6)
+                        .font(WebStyle.mono(weight: .bold)).foregroundStyle(WebStyle.accent).padding(6)
                         .overlay(
                             RoundedRectangle(cornerRadius: 4).stroke(
                                 WebStyle.accent.opacity(0.35), lineWidth: 1
@@ -248,24 +248,46 @@ struct ArenaStatusBar: View {
                 Text(
                     "score: \(showcasePilot?.score ?? (preview ? 0 : session.score)), rank: #\(showcaseRank ?? (preview ? 0 : session.localTank?.rank ?? 0))"
                 ).foregroundStyle(WebStyle.paint(showcasePilot?.colorIndex ?? session.colorIndex))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("gameScore")
             }
         }.font(WebStyle.mono()).frame(maxWidth: embedded ? nil : .infinity)
     }
     private var finiteStatus: some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 5) {
-                ForEach(scoreSides.prefix(8)) { entry in
-                    HStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 1).fill(WebStyle.paint(entry.colorIndex)).frame(
-                            width: 5, height: 5)
-                        Text("\(entry.score)")
+        let sides = scoreSides.prefix(8)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                scoreRow(sides).accessibilityIdentifier("gameScore")
+                roundClock
+            }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .trailing, spacing: 4) {
+                ViewThatFits(in: .horizontal) {
+                    scoreRow(sides).fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        scoreRow(sides.prefix(4))
+                        if sides.count > 4 { scoreRow(sides.dropFirst(4)) }
                     }
+                }.accessibilityIdentifier("gameScore")
+                roundClock
+            }
+        }.font(WebStyle.mono())
+    }
+    private func scoreRow(_ sides: ArraySlice<LeaderboardEntry>) -> some View {
+        HStack(spacing: 5) {
+            ForEach(sides) { entry in
+                HStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 1).fill(WebStyle.paint(entry.colorIndex)).frame(
+                        width: 5, height: 5)
+                    Text("\(entry.score)").fixedSize()
                 }
-            }.font(WebStyle.mono(12)).accessibilityIdentifier("gameScore")
+            }
+        }
+    }
+    private var roundClock: some View {
+        HStack(spacing: 6) {
             Text("ROUND \(String(format: "%02d", max(1, session.snapshot.round)))")
             Text(clock).foregroundStyle(WebStyle.accent)
-        }.font(WebStyle.mono())
+        }.fixedSize(horizontal: true, vertical: false)
     }
     private var leaderboard: some View {
         Button {
@@ -277,7 +299,7 @@ struct ArenaStatusBar: View {
                 Text("LEADERBOARD")
             }
         }.buttonStyle(.plain).accessibilityLabel("Leaderboard")
-            .font(WebStyle.mono(10, weight: .semibold)).foregroundStyle(WebStyle.accent)
+            .font(WebStyle.mono(weight: .semibold)).foregroundStyle(WebStyle.accent)
             .padding(.horizontal, 7).frame(minHeight: 30)
             .accessibilityIdentifier("toggleStandings")
             .background(WebStyle.sunken, in: RoundedRectangle(cornerRadius: 4))
@@ -391,12 +413,12 @@ struct PilotLoadoutView: View {
     private func identity(_ readout: PilotReadout) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(pilotIdentity).font(
-                compact && !inline ? .system(size: 11, weight: .bold) : WebStyle.mono(11, weight: .bold)
+                compact && !inline ? .system(size: 12, weight: .bold) : WebStyle.mono(weight: .bold)
             ).foregroundStyle(WebStyle.paint(paint))
                 .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier(
                     seat == 1 ? "pilotIdentityP2" : "pilotIdentity")
             if readout.locked {
-                Text("⚠ HOMING LOCK").font(WebStyle.mono(10, weight: .bold)).foregroundStyle(WebStyle.danger)
+                Text("⚠ HOMING LOCK").font(WebStyle.mono(weight: .bold)).foregroundStyle(WebStyle.danger)
             }
         }
     }
@@ -411,7 +433,7 @@ struct PilotLoadoutView: View {
                     GeometryReader { geometry in
                         WebStyle.accent.frame(width: geometry.size.width * min(1, seconds / 3))
                     }.frame(height: 3).background(WebStyle.hover)
-                }.frame(width: 112)
+                }.frame(width: 134)
             } else {
                 HStack(spacing: 1) {
                     ForEach(0..<min(12, readout.capacity), id: \.self) { index in
@@ -436,10 +458,10 @@ struct PilotLoadoutView: View {
                 // Keep the SpriteKit viewport the same height when a weapon
                 // or buff appears, expires, or disappears on death.
                 Text(readout.weapon).font(WebStyle.mono()).foregroundStyle(WebStyle.accent)
-                    .lineLimit(1).frame(height: 14)
+                    .lineLimit(1).frame(height: 16)
                     .accessibilityHidden(readout.weapon.isEmpty)
                 Text(readout.buffs).font(WebStyle.mono()).foregroundStyle(Color(hex: "#75f0cb"))
-                    .lineLimit(1).frame(height: 14)
+                    .lineLimit(1).frame(height: 16)
                     .accessibilityHidden(readout.buffs.isEmpty)
             } else {
                 if !readout.weapon.isEmpty {
@@ -461,7 +483,7 @@ struct PilotLoadoutView: View {
             GeometryReader { geometry in
                 WebStyle.paint(paint).frame(width: geometry.size.width * readout.progress)
             }.frame(maxWidth: compact ? 100 : .infinity).frame(height: 3).background(WebStyle.hover)
-        }.frame(height: stableRows ? 14 : nil)
+        }.frame(height: stableRows ? 16 : nil)
             .accessibilityIdentifier(seat == 1 ? "pilotReadinessP2" : "pilotReadiness")
     }
 }
@@ -553,9 +575,9 @@ struct ArenaStandings: View {
             if selecting {
                 Text(session.followError.isEmpty ? "Tap a tank to follow" : session.followError)
                     .foregroundStyle(session.followError.isEmpty ? WebStyle.soft : WebStyle.danger)
-                    .font(.system(size: 11)).fixedSize(horizontal: false, vertical: true).padding(10)
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true).padding(10)
             }
-            Text("+1 per kill, -1 per death").font(.system(size: 11)).foregroundStyle(WebStyle.soft).padding(
+            Text("+1 per kill, -1 per death").font(.system(size: 12)).foregroundStyle(WebStyle.soft).padding(
                 10)
         }.frame(width: selecting ? 245 : 205).frame(maxHeight: 330)
             .accessibilityElement(children: .contain).accessibilityIdentifier("arenaStandings")

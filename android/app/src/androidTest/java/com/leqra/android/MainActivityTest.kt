@@ -850,20 +850,31 @@ class MainActivityTest {
                 if (view is ViewGroup)
                     (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) }
                 else emptyList()
-        fun settings(): List<View> {
-            val panel = android.widget.LinearLayout(activity)
+        fun settings(widthDp: Int): List<View> {
+            val width = (widthDp * activity.resources.displayMetrics.density).toInt()
+            val panel =
+                android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    layoutParams =
+                        ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
             MainActivity::class
                 .java
                 .getDeclaredMethod("roomSettings", android.widget.LinearLayout::class.java)
                 .apply { isAccessible = true }
                 .invoke(activity, panel)
+            panel.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            panel.layout(0, 0, width, panel.measuredHeight)
             return descendants(panel)
         }
         try {
             main {
                 val session = state(activity)
                 session.togglePublic(true)
-                val public = settings()
+                val public = settings(250)
                 val texts = public.filterIsInstance<TextView>().map { it.text.toString() }
                 assertEquals(1, public.filterIsInstance<android.widget.EditText>().size)
                 assertTrue(texts.any { it.contains("Turn off Public Infinity") })
@@ -876,10 +887,22 @@ class MainActivityTest {
                     },
                 )
                 session.togglePublic(false)
-                val privateTexts =
-                    settings().filterIsInstance<TextView>().map { it.text.toString() }
-                assertTrue(privateTexts.contains("CHOOSE YOUR BATTLE"))
-                assertTrue(privateTexts.containsAll(listOf("Rules", "Teams", "Presets")))
+                for ((width, rows) in listOf(250 to 2, 610 to 1)) {
+                    val views = settings(width).filterIsInstance<TextView>()
+                    val privateTexts = views.map { it.text.toString() }
+                    assertTrue(privateTexts.contains("CHOOSE YOUR BATTLE"))
+                    assertTrue(privateTexts.containsAll(listOf("Rules", "Teams", "Presets")))
+                    val choices = views.filter { it.contentDescription in GameSession.modes.values }
+                    assertEquals(GameSession.modes.size, choices.size)
+                    assertEquals(rows, choices.map { it.parent }.distinct().size)
+                    for (choice in choices) {
+                        val contentWidth = choice.width - choice.paddingStart - choice.paddingEnd
+                        for (line in 0 until choice.layout.lineCount) {
+                            assertEquals(0, choice.layout.getEllipsisCount(line))
+                            assertTrue(choice.layout.getLineWidth(line) <= contentWidth + 1)
+                        }
+                    }
+                }
             }
         } finally {
             main { activity.finish() }
@@ -2827,11 +2850,19 @@ class MainActivityTest {
                         it.isShown && "fps:" in it.text.toString()
                     },
                 )
+                val minimumSize =
+                    android.util.TypedValue.applyDimension(
+                        android.util.TypedValue.COMPLEX_UNIT_SP,
+                        12f,
+                        activity.resources.displayMetrics,
+                    )
                 for (text in
-                    descendants(status).filterIsInstance<TextView>().filter { it.isShown }) {
+                    (descendants(status) + descendants(header))
+                        .filterIsInstance<TextView>()
+                        .filter { it.isShown && it.text.isNotEmpty() }) {
                     assertTrue(
                         "Status text stays readable",
-                        text.textSize / activity.resources.displayMetrics.scaledDensity >= 10f,
+                        text.textSize >= minimumSize - .01f,
                     )
                 }
                 for (button in
@@ -2843,8 +2874,16 @@ class MainActivityTest {
                         "${button.contentDescription} is reachable",
                         button.getGlobalVisibleRect(visible),
                     )
-                    assertEquals(button.width, visible.width())
-                    assertEquals(button.height, visible.height())
+                    assertEquals(
+                        "${button.contentDescription} width",
+                        button.width,
+                        visible.width(),
+                    )
+                    assertEquals(
+                        "${button.contentDescription} height",
+                        button.height,
+                        visible.height(),
+                    )
                 }
             }
             for (mode in listOf("infinity", "elimination")) {

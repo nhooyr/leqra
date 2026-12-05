@@ -281,7 +281,7 @@ struct ContentView: View {
                     WebStyle.sunken.opacity(0.9), in: RoundedRectangle(cornerRadius: 4))
                 Text("\(Int(ceil(session.snapshot.phaseTime)))").font(.system(size: 96, weight: .black))
                     .foregroundStyle(WebStyle.accent)
-                Text("Bounce. Dodge. Outlast.").font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                Text("Bounce. Dodge. Outlast.").font(.system(size: 12)).foregroundStyle(WebStyle.soft)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
         } else if session.weaponsLive {
             VStack(spacing: 8) {

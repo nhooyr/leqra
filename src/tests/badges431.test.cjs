@@ -262,7 +262,7 @@ test("Godlike bot warnings remain readable above names and cannot be spoofed by 
     const warning = ctx.events.find((e) => e.type === "text" && e.text === "GODLIKE"),
       name = ctx.events.find((e) => e.type === "text" && e.text === "ROVER")
     assert.ok(warning.y < name.y, "warning is above the callsign")
-    assert.ok(parseFloat(warning.font.match(/[\d.]+px/)[0]) * scale >= 10)
+    assert.ok(parseFloat(warning.font.match(/[\d.]+px/)[0]) * scale >= 12)
     ctx.events.length = 0
     Object.assign(t, { human: true, bot: false, name: "Godlike fan" })
     s.drawTank(t)
@@ -311,8 +311,8 @@ test("bot and remote power icons proceed clockwise below stable names without co
         assert.equal(icons.length, charges ? 4 : 3)
         for (const glyph of ctx.events.filter((event) => event.type === "text"))
           assert.ok(
-            parseFloat(glyph.font.replace(/^(bold|normal) /, "")) * scale >= 10 - 1e-8,
-            "names and badge counts retain the 10px screen-space minimum",
+            parseFloat(glyph.font.replace(/^(bold|normal) /, "")) * scale >= 12 - 1e-8,
+            "names and badge counts retain the 12px screen-space minimum",
           )
         const textDescent = parseFloat(text.font.replace(/^(bold|normal) /, "")) * 0.25
         for (const icon of icons) {
@@ -610,7 +610,7 @@ test("Infinity and fixed tanks use the same badge positions, sprite counts and e
       assert.ok(
         parseFloat(ctx.events.find((event) => event.type === "text").font.replace(/^(bold|normal) /, "")) *
           zoom >=
-          10 - 1e-8,
+          12 - 1e-8,
         "Infinity names retain the same screen-space font minimum",
       )
       assert.deepEqual(pictures(ctx), fixed)
@@ -1151,7 +1151,7 @@ test("wide Unicode callsigns wrap at readable font size without losing character
   const layout = s.tankStatusLayout(t)
   assert.ok(layout.lines.length > 1)
   assert.equal(layout.lines.join(""), s.tankLabel(t))
-  assert.ok(layout.font * s.scale >= 10)
+  assert.ok(layout.font * s.scale >= 12)
   assert.ok(layout.labelWidth * s.scale <= 190)
 })
 

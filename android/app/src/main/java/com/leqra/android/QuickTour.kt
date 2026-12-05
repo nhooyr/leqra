@@ -65,7 +65,7 @@ internal class QuickTour(
     private val instructions = column(context)
     private val arenaPanel = column(context)
     private val score =
-        label(context, "score: 0", 10f, NativeStyle.paint(0), mono = true).apply {
+        label(context, "score: 0", 12f, NativeStyle.paint(0), mono = true).apply {
             gravity = Gravity.CENTER
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             minimumHeight = context.dp(39)
@@ -115,7 +115,7 @@ internal class QuickTour(
                 briefing.addView(this, FrameLayout.LayoutParams(-1, -2))
             }
         }
-        val progress = label(context, "", 10f, soft, mono = true)
+        val progress = label(context, "", 12f, soft, mono = true)
         instructions.apply {
             add(briefing, gap = 12)
             add(progress, gap = 0)

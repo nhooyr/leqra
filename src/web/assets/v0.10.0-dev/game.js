@@ -5656,7 +5656,7 @@
     return lines
   }
   function tankLabelFontSize(zoom, infinity = false) {
-    return Math.max(10, (infinity ? 11 : 10) * zoom)
+    return Math.max(12, (infinity ? 11 : 10) * zoom)
   }
   function syncTankLabelSize(element, zoom, infinity = false) {
     const value = tankLabelFontSize(zoom, infinity) + "px",
@@ -5800,7 +5800,7 @@
     if (count === null) return
     const unit = size / 24,
       text = String(count),
-      font = Math.max(10 * unit, 10 / Math.max(0.05, zoom)),
+      font = Math.max(10 * unit, 12 / Math.max(0.05, zoom)),
       width = Math.max(11 * unit, text.length * font * 0.61 + 4 * unit),
       height = Math.max(12 * unit, font * 1.2),
       x = position.x + size - width,
@@ -15904,8 +15904,9 @@
     )
       return
     ctx.save()
-    ctx.font = "bold " + Math.max(10, 10 / scale) + "px ui-monospace,monospace"
+    ctx.font = "bold " + Math.max(10, 12 / scale) + "px ui-monospace,monospace"
     ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
     if (o.mode === "koth") {
       const owner =
         o.owner > 0
@@ -15921,7 +15922,7 @@
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = paintColor(ctx.strokeStyle)
-      ctx.fillText(o.contested ? "CONTESTED" : "HILL", o.hillX, o.hillY + 4)
+      ctx.fillText(o.contested ? "CONTESTED" : "HILL", o.hillX, o.hillY)
       ctx.lineWidth = 4
       ctx.beginPath()
       ctx.arc(o.hillX, o.hillY, o.radius + 4, -Math.PI / 2, -Math.PI / 2 + TAU * (o.hold || 0))
@@ -16002,7 +16003,7 @@
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = paintColor("#0d1823")
-      ctx.font = "900 " + Math.max(10, 10 / scale) + "px ui-monospace,monospace"
+      ctx.font = "900 " + Math.max(10, 12 / (scale * z)) + "px ui-monospace,monospace"
       ctx.textAlign = "center"
       ctx.fillText(String(f.team), 2, -6)
       // Keep the team number on the pennant; no caption or caption backing below it.

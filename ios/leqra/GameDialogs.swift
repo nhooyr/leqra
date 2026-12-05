@@ -44,12 +44,13 @@ struct PauseCard: View {
     @State private var originalCallsign = ""
     var body: some View {
         GeometryReader { geometry in
+            let compact = landscape && geometry.size.height < 420
             ZStack {
                 Color(hex: "#091218").opacity(0.75).ignoresSafeArea()
                 WebPanel(accent: true) {
                     ViewThatFits(in: .vertical) {
-                        menuContent.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { menuContent }
+                        menuContent(compact: compact).fixedSize(horizontal: false, vertical: true)
+                        ScrollView { menuContent(compact: compact) }
                             .accessibilityIdentifier("pauseMenuScroll")
                     }
                 }.frame(maxWidth: landscape ? 650 : 400)
@@ -60,17 +61,17 @@ struct PauseCard: View {
             }.frame(width: geometry.size.width, height: geometry.size.height)
         }.onAppear { originalCallsign = session.callsign }
     }
-    private var menuContent: some View {
+    private func menuContent(compact: Bool) -> some View {
         VStack(spacing: 12) {
             if landscape {
                 HStack(alignment: .top, spacing: 24) {
                     intro
-                    actions
+                    actions(compact: compact)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     intro
-                    actions
+                    actions(compact: compact)
                 }
             }
             if session.isInfinity {
@@ -97,7 +98,7 @@ struct PauseCard: View {
                             }.font(.system(size: 12)).foregroundStyle(
                                 WebStyle.paint(entry.colorIndex))
                         }
-                        Text("+1 per kill, -1 per death").font(.system(size: 11)).foregroundStyle(
+                        Text("+1 per kill, -1 per death").font(.system(size: 12)).foregroundStyle(
                             WebStyle.soft)
                     }
                 }
@@ -134,8 +135,8 @@ struct PauseCard: View {
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private var actions: some View {
-        VStack(alignment: .leading, spacing: 9) {
+    private func actions(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 9) {
             if !session.spectating {
                 Text("CALLSIGN").font(WebStyle.mono()).foregroundStyle(WebStyle.muted)
                 HStack(spacing: 8) {
@@ -215,12 +216,12 @@ struct RulesEditor: View {
                         Text(
                             "1× averages 1 bot every 1.5 seconds per living human while the shared budget has space."
                         )
-                        .font(.system(size: 11)).foregroundStyle(WebStyle.muted).fixedSize(
+                        .font(.system(size: 12)).foregroundStyle(WebStyle.muted).fixedSize(
                             horizontal: false, vertical: true)
                         Text(
                             "16 roaming bots per player, up to 128 in a room. Bots spread around players and retire when nobody is nearby."
                         )
-                        .font(.system(size: 11)).foregroundStyle(WebStyle.muted).fixedSize(
+                        .font(.system(size: 12)).foregroundStyle(WebStyle.muted).fixedSize(
                             horizontal: false, vertical: true)
                     }
                 } else {
@@ -279,7 +280,7 @@ struct RulesEditor: View {
                     }
                 }
                 if !session.roomSetupError.isEmpty {
-                    Text(session.roomSetupError).font(.system(size: 11)).foregroundStyle(WebStyle.danger)
+                    Text(session.roomSetupError).font(.system(size: 12)).foregroundStyle(WebStyle.danger)
                 }
                 Button("APPLY RULES") { if session.updateRules(rules) { session.showRules = false } }
                     .buttonStyle(WebButtonStyle(kind: .primary)).disabled(!session.isHost)
@@ -471,13 +472,13 @@ struct AccountPanel: View {
                         .accessibilityIdentifier("savedCallsignScore-" + name)
                     }
                 }
-                Text(session.accountStatus).font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                Text(session.accountStatus).font(.system(size: 12)).foregroundStyle(WebStyle.soft)
                     .frame(minHeight: 30, alignment: .topLeading).accessibilityIdentifier("accountStatus")
                 if session.accountSavedActivationCount > 0 {
                     Text(
                         "A previous activation may have completed after its connection closed. Its key is saved separately and will not replace your selected account without review."
                     )
-                    .font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                    .font(.system(size: 12)).foregroundStyle(WebStyle.soft)
                     ForEach(0..<session.accountSavedActivationCount, id: \.self) { index in
                         Button("REVIEW SAVED ACTIVATION \(index + 1)") {
                             checkTask?.cancel()
@@ -517,7 +518,7 @@ struct AccountPanel: View {
                         checking = false
                     }
                 if !session.canImportAccount {
-                    Text("Return to the offline room to import or reset a key.").font(.system(size: 11))
+                    Text("Return to the offline room to import or reset a key.").font(.system(size: 12))
                         .foregroundStyle(WebStyle.soft)
                 } else {
                     Button("CHECK KEY") { checkKey() }.buttonStyle(WebButtonStyle())
@@ -531,7 +532,7 @@ struct AccountPanel: View {
                         Text(
                             "This selects the imported account. Your current callsign and key stay saved on this device for switching back."
                         )
-                        .font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                        .font(.system(size: 12)).foregroundStyle(WebStyle.soft)
                         Button("USE THIS ACCOUNT") {
                             checking = true
                             checkTask = Task { @MainActor in
@@ -547,7 +548,7 @@ struct AccountPanel: View {
                             .disabled(checking || session.accountBusy)
                     }
                 }
-                Text(checking ? "Checking key…" : message).font(.system(size: 11)).foregroundStyle(
+                Text(checking ? "Checking key…" : message).font(.system(size: 12)).foregroundStyle(
                     WebStyle.danger
                 )
                 .frame(minHeight: 30, alignment: .topLeading).accessibilityIdentifier("accountImportStatus")
@@ -578,11 +579,11 @@ struct AccountPanel: View {
                 Text(
                     "Reset signs out every other device and invalidates the old key. Your callsign and score stay with the new key."
                 )
-                .font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                .font(.system(size: 12)).foregroundStyle(WebStyle.soft)
                 Text(
                     "Lost your key? Copy it from a signed-in device. If none remain, there is no automatic recovery; an inactive account expires after one month. You can ask for manual help on GitHub."
                 )
-                .font(.system(size: 11)).foregroundStyle(WebStyle.soft).fixedSize(
+                .font(.system(size: 12)).foregroundStyle(WebStyle.soft).fixedSize(
                     horizontal: false, vertical: true)
                 Link(
                     "Open a GitHub issue",
@@ -701,7 +702,7 @@ struct ControlsPanel: View {
                             ? "Exit Showcase with Escape, or switch away from the app and return."
                             : "Switch away from the app and return to exit Showcase."
                     )
-                    .font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                    .font(.system(size: 12)).foregroundStyle(WebStyle.soft)
                     Button(session.hasAttachedLocalP2 ? "P1 ACCOUNT KEY" : "ACCOUNT KEY") {
                         session.openAccount()
                     }
@@ -1043,11 +1044,11 @@ struct HardwareControlsPanel: View {
                     let devices =
                         keyboardConnected ? (mouseConnected ? "KEYBOARD/MOUSE" : "KEYBOARD") : "MOUSE"
                     if NativePlatform.isDesktop {
-                        Text(devices).font(WebStyle.mono(11, weight: .bold)).foregroundStyle(WebStyle.soft)
-                        Text(session.identity).font(WebStyle.mono(11, weight: .bold)).foregroundStyle(
+                        Text(devices).font(WebStyle.mono(weight: .bold)).foregroundStyle(WebStyle.soft)
+                        Text(session.identity).font(WebStyle.mono(weight: .bold)).foregroundStyle(
                             WebStyle.paint(session.colorIndex))
                         if session.hasLocalP2 {
-                            Text(session.secondaryIdentity).font(WebStyle.mono(11, weight: .bold))
+                            Text(session.secondaryIdentity).font(WebStyle.mono(weight: .bold))
                                 .foregroundStyle(WebStyle.paint(session.secondaryPaint))
                             Text(
                                 "Keyboard layout 1 controls \(session.identity); layout 2 controls \(session.secondaryIdentity). Mouse aim and fire follow the arena under the pointer."
@@ -1059,7 +1060,7 @@ struct HardwareControlsPanel: View {
                             devices + ", "
                                 + (session.hasLocalP2 ? session.secondaryIdentity : session.identity)
                         )
-                        .font(WebStyle.mono(11, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                        .font(WebStyle.mono(weight: .bold)).fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(
                             WebStyle.paint(session.hasLocalP2 ? session.secondaryPaint : session.colorIndex))
                     }
@@ -1137,7 +1138,7 @@ struct SidebarPanel: View {
                             if report.mode == "koth" {
                                 Text("\(Int(player.hillSeconds))s on hill").foregroundStyle(WebStyle.muted)
                             }
-                        }.font(.system(size: 11)).padding(.vertical, 5)
+                        }.font(.system(size: 12)).padding(.vertical, 5)
                     }
                     WebStyle.border.frame(height: 1)
                 }
@@ -1265,7 +1266,7 @@ struct JoinRoomPanel: View {
                     spectating
                         ? "Join as a spectator without a tank."
                         : "Missing rooms are created with the joining pilot as host."
-                ).font(.system(size: 11)).foregroundStyle(WebStyle.soft)
+                ).font(.system(size: 12)).foregroundStyle(WebStyle.soft)
             }
         }
     }
