@@ -1982,16 +1982,20 @@
             rank = world.online ? tank?.rank : standings.findIndex((entry) => entry.id === tank?.id) + 1
           return [identity.label, score(tank), rank, identity.color]
         })
-        const compact = document.body.classList.contains("tablet-header"),
-          signature = JSON.stringify([rows, compact])
+        const phone = document.body.classList.contains("compact-infinity-header"),
+          compact = phone || document.body.classList.contains("tablet-header"),
+          signature = JSON.stringify([rows, compact, phone])
         if (signature !== world.personalScoreRows) {
           world.personalScoreRows = signature
           const children = []
-          for (const [label, score, rank, color] of rows) {
+          for (const [label, rawScore, rawRank, color] of rows) {
             const counter = document.createElement("span")
             counter.className = "infinite-personal-score"
             counter.style.color = color
-            const total = "score: " + score + ", rank: #" + (rank > 0 ? rank : 0)
+            const score = phone ? Number(rawScore).toLocaleString() : rawScore,
+              rank = Math.max(0, rawRank || 0),
+              rankText = phone ? rank.toLocaleString() : rank,
+              total = "score: " + score + ", rank: #" + rankText
             counter.setAttribute("aria-label", label + ": " + total)
             const name = document.createElement("span")
             name.className = "infinite-score-name"
@@ -2001,7 +2005,7 @@
             separator.textContent = ": "
             const value = document.createElement("span")
             value.className = "infinite-score-value"
-            value.textContent = compact ? "score: " + score + ", #" + (rank > 0 ? rank : 0) : total
+            value.textContent = compact ? "score: " + score + ", #" + rankText : total
             counter.append(name, separator, value)
             children.push(counter)
           }

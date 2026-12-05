@@ -101,11 +101,18 @@ test("frame readouts label real ping during online play and omit it for offline 
     latency = 47,
     surface = "fpsIndicator",
     override,
-    tablet = false,
+    layout = "",
   ) {
     const nodes = new Map(),
       $ = (id) => {
-        if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} } })
+        if (!nodes.has(id)) {
+          nodes.set(id, {
+            classList: { toggle() {} },
+            setAttribute(name, value) {
+              this[name] = value
+            },
+          })
+        }
         return nodes.get(id)
       }
     const s = {
@@ -114,7 +121,7 @@ test("frame readouts label real ping during online play and omit it for offline 
       phase,
       online: { connected: true, pingMeasured: measured, latency },
       combatPrefs: { fps: true },
-      document: { body: { classList: { contains: () => tablet } } },
+      document: { body: { classList: { contains: (value) => value === layout } } },
     }
     vm.createContext(s)
     vm.runInContext(
@@ -148,15 +155,30 @@ test("frame readouts label real ping during online play and omit it for offline 
     "fps: 60",
   )
   assert.equal(
-    reading("online", "playing", true, 47, "infiniteFPSIndicator", undefined, true).textContent,
+    reading("online", "playing", true, 47, "infiniteFPSIndicator", undefined, "tablet-header").textContent,
     "fps: 60, 47 ms",
+  )
+  const phone = reading(
+    "online",
+    "playing",
+    true,
+    1234,
+    "infiniteFPSIndicator",
+    undefined,
+    "compact-infinity-header",
+  )
+  assert.equal(phone.textContent, "fps: 60, 1234 ms")
+  assert.equal(phone["aria-label"], "fps: 60, ping: 1234 ms")
+  assert.equal(
+    reading("online", "playing", true, 47, "fpsIndicator", undefined, "compact-infinity-header").textContent,
+    "fps: 60, ping: 47 ms",
   )
 })
 
 test("menu responses and new game ping samples update the HUD without waiting for the FPS interval", () => {
   const nodes = new Map(),
     $ = (id) => {
-      if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} } })
+      if (!nodes.has(id)) nodes.set(id, { classList: { toggle() {} }, setAttribute() {} })
       return nodes.get(id)
     }
   const s = {

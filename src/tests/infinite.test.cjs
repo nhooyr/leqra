@@ -2427,6 +2427,25 @@ test("tablet Infinity scores use one-line labels and retain complete accessible 
   infinity.close()
 })
 
+test("compact phone Infinity scores keep both pilots' values and accessible standings", () => {
+  const { infinity, state, byID, advance, context } = harness(undefined, true)
+  infinity.start("offline", { name: "Lead", localName: "Wing", roomRules: { infinityRandomBots: false } })
+  context.document.body.classList.add("compact-infinity-header")
+  const [lead, wing] = state().tanks
+  lead.score = 1290
+  wing.score = -12345
+  advance(4)
+  const [first, second] = byID("infiniteKills").children
+  assert.equal(first.children[2].textContent, "score: " + (1290).toLocaleString() + ", #1")
+  assert.equal(second.children[2].textContent, "score: " + (-12345).toLocaleString() + ", #2")
+  assert.equal(first.attributes["aria-label"], "Lead (P1): score: " + (1290).toLocaleString() + ", rank: #1")
+  assert.equal(
+    second.attributes["aria-label"],
+    "Wing (P2): score: " + (-12345).toLocaleString() + ", rank: #2",
+  )
+  infinity.close()
+})
+
 test("Infinity uses safe colored callsigns for both controls, scores, status, views and pause help", () => {
   const { infinity, state, byID, advance, labels, window } = harness(undefined, true)
   const name = '<LEAD & "A">' + "X".repeat(20),

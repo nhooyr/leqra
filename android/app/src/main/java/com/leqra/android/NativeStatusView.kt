@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.leqra.android.NativeStyle.dp
@@ -19,6 +20,8 @@ import com.leqra.core.PilotIdentity
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+private const val LEADERBOARD_LABEL = "LEADERBOARD"
 
 internal fun performanceReadout(
     preview: Boolean,
@@ -45,12 +48,23 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     private val clock = NativeStyle.label(context, "", 12f, NativeStyle.accent, mono = true)
     private val left = LinearLayout(context)
     private val middle = LinearLayout(context)
+    private val metricsScroll =
+        HorizontalScrollView(context).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+        }
     private val rawValues = HashMap<TextView, CharSequence>()
     private var inline = false
+    private var infinity = false
+    private val phoneInfinity: Boolean
+        get() = infinity && !inline
+
     private var compactIcon = false
+    private var compactMetrics = false
     private val scores =
         Button(context).apply {
-            text = "LEADERBOARD"
+            text = LEADERBOARD_LABEL
             textSize = minimumTextSize
             isAllCaps = false
             typeface = Typeface.DEFAULT_BOLD
@@ -61,6 +75,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
             minimumHeight = context.dp(30)
             setPadding(context.dp(7), 0, context.dp(7), 0)
             background = NativeStyle.background(context, NativeStyle.sunken, 4, 0xff34434a.toInt())
+            contentDescription = "Leaderboard"
             setOnClickListener { openScores() }
         }
     var textUpdates = 0L
@@ -75,21 +90,24 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
             inline = value
             arrangeRows()
             for ((view, text) in rawValues) {
-                view.text = formattedValue(view, text)
-                view.contentDescription = if (inline) text else null
+                view.displayValue(text)
             }
         }
-        val icon = value && compact
+        if (!phoneInfinity) showLeaderboardIcon(value && compact)
+    }
+
+    private fun showLeaderboardIcon(icon: Boolean) {
         if (compactIcon != icon) {
             compactIcon = icon
-            scores.text = if (icon) "" else "LEADERBOARD"
+            scores.text = if (icon) "" else LEADERBOARD_LABEL
             scores.setCompoundDrawablesWithIntrinsicBounds(
                 if (icon) NativeStyle.icon(context, "leaderboard", true) else null,
                 null,
                 null,
                 null,
             )
-            scores.layoutParams = LayoutParams(if (icon) context.dp(34) else -2, context.dp(30))
+            scores.layoutParams.width = if (icon) context.dp(34) else -2
+            scores.requestLayout()
         }
     }
 
@@ -138,11 +156,15 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
         removeAllViews()
         left.removeAllViews()
         middle.removeAllViews()
+        middle.minimumWidth = 0
+        metricsScroll.removeAllViews()
         (scores.parent as? ViewGroup)?.removeView(scores)
         for (view in
             listOf(title, count, score, finitePerformance, infinityPerformance, round, clock)) {
             view.setSingleLine(inline)
         }
+        score.maxWidth = Int.MAX_VALUE
+        if (phoneInfinity) infinityPerformance.setSingleLine()
         if (inline) {
             for (view in
                 listOf(
@@ -156,9 +178,7 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
                 )) {
                 addView(
                     view,
-                    LayoutParams(-2, if (view === scores) context.dp(30) else -2).apply {
-                        marginEnd = context.dp(12)
-                    },
+                    LayoutParams(-2, -2).apply { marginEnd = context.dp(12) },
                 )
             }
         } else {
@@ -179,22 +199,99 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
                 )
                 addView(score, LayoutParams(-1, -2))
             }
-            addView(left, LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(6) })
-            addView(middle, LayoutParams(0, -2, 1.2f).apply { marginEnd = context.dp(6) })
+            if (phoneInfinity) {
+                addView(left, LayoutParams(-2, -2).apply { marginEnd = context.dp(6) })
+                metricsScroll.addView(middle, ViewGroup.LayoutParams(-2, -2))
+                addView(metricsScroll, LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(6) })
+            } else {
+                addView(left, LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(6) })
+                addView(middle, LayoutParams(0, -2, 1.2f).apply { marginEnd = context.dp(6) })
+            }
             addView(round, LayoutParams(-2, -2).apply { marginEnd = context.dp(6) })
             addView(clock, LayoutParams(-2, -2).apply { marginEnd = context.dp(6) })
-            addView(scores, LayoutParams(-2, context.dp(30)))
+            addView(scores, LayoutParams(if (compactIcon) context.dp(34) else -2, context.dp(30)))
         }
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (phoneInfinity && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            fitPhoneInfinity(MeasureSpec.getSize(widthMeasureSpec))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun fitPhoneInfinity(width: Int) {
+        val gaps =
+            (left.layoutParams as LayoutParams).marginEnd +
+                (metricsScroll.layoutParams as LayoutParams).marginEnd
+        val available = (width - paddingLeft - paddingRight - gaps).coerceAtLeast(0)
+        val iconWidth = context.dp(34)
+        val labelWidth =
+            ceil(scores.paint.measureText(LEADERBOARD_LABEL)).toInt() +
+                scores.paddingLeft +
+                scores.paddingRight
+        val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        left.measure(unbounded, unbounded)
+        val identityWidth =
+            minOf(left.measuredWidth, (available - iconWidth - context.dp(48)).coerceAtLeast(0))
+        left.layoutParams.width = identityWidth
+
+        val scoreText = rawValues[score] as? String ?: ""
+        val following = !scoreText.startsWith("score: ")
+        val performanceText =
+            if (infinityPerformance.visibility == View.VISIBLE)
+                rawValues[infinityPerformance] as? String ?: ""
+            else ""
+        fun metricsWidth(short: Boolean) =
+            ceil(
+                    maxOf(
+                        infinityPerformance.paint.measureText(
+                            if (short) shortMetric(infinityPerformance, performanceText)
+                            else performanceText,
+                        ),
+                        if (following) 0f
+                        else
+                            score.paint.measureText(
+                                if (short) shortMetric(score, scoreText) else scoreText,
+                            ),
+                    ),
+                )
+                .toInt()
+        val fullWidth = metricsWidth(short = false)
+        val room = available - identityWidth
+        val icon = fullWidth + labelWidth > room
+        val short = fullWidth + iconWidth > room
+        showLeaderboardIcon(icon)
+        if (compactMetrics != short) {
+            compactMetrics = short
+            rawValues[infinityPerformance]?.let { infinityPerformance.displayValue(it) }
+            rawValues[score]?.let { score.displayValue(it) }
+        }
+        val desiredWidth = if (short) metricsWidth(short = true) else fullWidth
+        if (middle.minimumWidth != desiredWidth) middle.minimumWidth = desiredWidth
+        if ((score.maxLines == 1) == following) score.setSingleLine(!following)
+        val scoreWidth =
+            if (following) (room - if (icon) iconWidth else labelWidth).coerceAtLeast(1)
+            else Int.MAX_VALUE
+        if (score.maxWidth != scoreWidth) score.maxWidth = scoreWidth
+    }
+
     private fun showMode(infinity: Boolean, preview: Boolean) {
+        if (this.infinity != infinity) {
+            this.infinity = infinity
+            if (!inline) {
+                compactMetrics = false
+                arrangeRows()
+                if (!infinity) showLeaderboardIcon(false)
+                for ((view, text) in rawValues) view.displayValue(text)
+            }
+        }
         val height = context.dp(if (inline) 32 else if (preview) 52 else 39)
         if (minimumHeight != height) minimumHeight = height
         val finiteVisibility = if (infinity) View.GONE else View.VISIBLE
         round.visibility = finiteVisibility
         clock.visibility = finiteVisibility
         scores.visibility = if (infinity) View.VISIBLE else View.GONE
-        scores.contentDescription = "Leaderboard"
     }
 
     private fun displayPerformance(infinity: Boolean, performance: String) {
@@ -311,9 +408,18 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     }
 
     private fun TextView.value(value: CharSequence) {
+        if (TextUtils.equals(rawValues[this], value)) return
         rawValues[this] = value
+        displayValue(value)
+        if (phoneInfinity && (this === score || this === infinityPerformance)) requestLayout()
+    }
+
+    private fun TextView.displayValue(value: CharSequence) {
         val shown = formattedValue(this, value)
-        contentDescription = if (inline) value else null
+        val description =
+            if (inline || phoneInfinity && (this === score || this === infinityPerformance)) value
+            else null
+        if (!TextUtils.equals(contentDescription, description)) contentDescription = description
         if (!TextUtils.equals(text, shown)) {
             text = shown
             textUpdates++
@@ -321,12 +427,15 @@ internal class NativeStatusView(context: Context, openScores: () -> Unit) : Line
     }
 
     private fun formattedValue(view: TextView, value: CharSequence): CharSequence {
-        if (!inline || value !is String) return value
-        return when (view) {
+        if (!(inline || phoneInfinity && compactMetrics) || value !is String) return value
+        return shortMetric(view, value)
+    }
+
+    private fun shortMetric(view: TextView, value: String) =
+        when (view) {
             score -> value.replace(", rank: #", ", #")
             finitePerformance,
             infinityPerformance -> value.replace(", ping: ", ", ")
             else -> value
         }
-    }
 }

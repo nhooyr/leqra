@@ -17,6 +17,7 @@ const widthFilter = Number(process.argv.find((value) => value.startsWith("--widt
 const profiles = [
   [320, 568],
   [390, 844],
+  [440, 956],
   [568, 320],
   [844, 390],
   [768, 1024],
@@ -107,6 +108,55 @@ async function checkStatusPlacement(page, arena, label) {
   }
   assert.ok(data.status.bottom <= data.height + 1, label + " status outside viewport")
 }
+async function checkPhoneReadouts(page, selector, label) {
+  const bar = page.locator(selector)
+  const data = await bar.evaluate((status) => {
+    const fps = status.querySelector(".fps-indicator"),
+      score = status.querySelector(".infinite-score-value"),
+      scores = status.querySelector(".infinite-personal-scores"),
+      title = status.querySelector(".arena-title h2"),
+      button = status.querySelector(".infinite-scoreboard-toggle"),
+      compact = document.body.classList.contains("compact-infinity-header")
+    function layout(node) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return { lines: range.getClientRects().length, font: parseFloat(getComputedStyle(node).fontSize) }
+    }
+    const original = [fps.textContent, score.textContent]
+    const titleLines = layout(title).lines
+    fps.textContent = compact ? "fps: 120, 1234 ms" : "fps: 120, ping: 1234 ms"
+    score.textContent = compact ? "score: -123,456,789, #98,765" : "score: -123456789, rank: #98765"
+    scores.scrollLeft = scores.scrollWidth
+    const bounds = status.getBoundingClientRect(),
+      action = button.getBoundingClientRect(),
+      data = {
+        titleLines,
+        title: layout(title),
+        fps: layout(fps),
+        score: layout(score),
+        scoreBelowFPS: score.getBoundingClientRect().top >= fps.getBoundingClientRect().bottom - 1,
+        scoreReachable: scores.scrollWidth <= scores.clientWidth + 1 || scores.scrollLeft > 0,
+        buttonInside: action.left >= bounds.left && action.right <= bounds.right,
+        icon: getComputedStyle(button, "::after").maskImage !== "none",
+        compact,
+      }
+    ;[fps.textContent, score.textContent] = original
+    return data
+  })
+  for (const metric of [data.fps, data.score]) {
+    assert.equal(metric.lines, 1, label + " metric wraps")
+    assert.ok(metric.font >= 12, label + " metric is too small")
+  }
+  assert.equal(data.title.lines, data.titleLines, label + " long score crowds title")
+  assert.ok(data.scoreBelowFPS && data.scoreReachable, label + " score lacks its own readable lane")
+  assert.ok(data.buttonInside, label + " leaderboard button clipped")
+  assert.equal(data.icon, data.compact, label + " wrong leaderboard button layout")
+  const button = bar.getByRole("button", { name: "Leaderboard", exact: true })
+  await button.tap()
+  assert.equal(await button.getAttribute("aria-expanded"), "true", label + " leaderboard does not open")
+  await button.tap()
+  assert.equal(await button.getAttribute("aria-expanded"), "false", label + " leaderboard does not close")
+}
 async function checkPreviewCoverage(page, label) {
   await page.evaluate(() => {
     const toggle = document.querySelector("#infinityToggle")
@@ -161,6 +211,8 @@ async function checkPreviewCoverage(page, label) {
       label + " interacting with leaderboard closes it",
     )
     await page.locator("#infinityPreviewScoreboardBtn").click()
+  } else {
+    await checkPhoneReadouts(page, "#infinityPreviewBar", label + " preview")
   }
   await page.evaluate(() => {
     const toggle = document.querySelector("#infinityToggle")
@@ -418,6 +470,8 @@ async function checkHUD(page, arena, variant, label) {
       )
       for (const variant of ["equipment", "machine"])
         await checkHUD(page, "infinite", variant, name + " " + width + "x" + height + " infinite " + variant)
+      if (touch && Math.min(deviceWidth, deviceHeight) < 600)
+        await checkPhoneReadouts(page, "#infiniteStatusbar", name + " " + width + "x" + height + " Infinity")
       await page.evaluate(() => {
         window.leqraInfinity.close()
         window.leqraShowcase.open()

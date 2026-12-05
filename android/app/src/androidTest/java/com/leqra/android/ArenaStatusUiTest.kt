@@ -3,8 +3,11 @@ package com.leqra.android
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +26,103 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ArenaStatusUiTest {
+    @Test
+    fun phoneInfinityStatusKeepsMetricsOnTwoLinesAndLeaderboardReachable() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            val density = context.resources.displayMetrics.density
+            var clicks = 0
+            val status = NativeStatusView(context) { clicks++ }
+            val button = status.leaderboardButton as TextView
+            val pilot = ArenaTank(id = 1, score = -819, rank = 34)
+            val snapshot = ArenaSnapshot(players = 83, tanks = listOf(pilot))
+            fun measure(width: Int) {
+                status.measure(
+                    View.MeasureSpec.makeMeasureSpec(
+                        (width * density).toInt(),
+                        View.MeasureSpec.EXACTLY,
+                    ),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                status.layout(0, 0, status.measuredWidth, status.measuredHeight)
+            }
+            fun labels(view: View): List<TextView> =
+                if (view.visibility != View.VISIBLE) emptyList()
+                else if (view is TextView) listOf(view) else children(view).flatMap(::labels)
+            fun bounds(view: View) =
+                Rect(0, 0, view.width, view.height).apply {
+                    status.offsetDescendantRectToMyCoords(view, this)
+                }
+            fun singleLine(view: TextView) {
+                val minimum =
+                    TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_SP,
+                        12f,
+                        context.resources.displayMetrics,
+                    )
+                assertEquals(1, view.lineCount)
+                assertEquals(0, view.layout.getEllipsisCount(0))
+                assertTrue(view.textSize >= minimum)
+            }
+
+            for (width in listOf(440, 375, 320)) {
+                status.showShowcase(snapshot, 1, 120, 84, showFPS = true)
+                measure(width)
+                val visible = labels(status)
+                val title = visible.single { it.text.contains("PUBLIC INFINITY") }
+                val count = visible.single { it.text == "83 online" }
+                val performance = visible.single {
+                    it.contentDescription == "fps: 120, ping: 84 ms"
+                }
+                val score = visible.single { it.contentDescription == "score: -819, rank: #34" }
+                for (metric in listOf(performance, score)) {
+                    singleLine(metric)
+                    assertTrue(
+                        bounds(metric).left >= maxOf(bounds(title).right, bounds(count).right),
+                    )
+                    assertTrue(bounds(metric).right <= bounds(button).left)
+                }
+                assertTrue(bounds(performance).bottom <= bounds(score).top)
+                assertEquals(if (width == 440) "LEADERBOARD" else "", button.text.toString())
+                assertEquals("Leaderboard", button.contentDescription)
+                assertTrue(button.performClick())
+                assertTrue(bounds(button).right <= status.width - status.paddingRight)
+                val metrics = children(status).filterIsInstance<HorizontalScrollView>().single()
+                assertFalse("Both metrics fit at ${width}dp", metrics.canScrollHorizontally(1))
+                assertEquals(
+                    if (width == 320) "fps: 120, 84 ms" else "fps: 120, ping: 84 ms",
+                    performance.text.toString(),
+                )
+                assertEquals(
+                    if (width == 320) "score: -819, #34" else "score: -819, rank: #34",
+                    score.text.toString(),
+                )
+            }
+            assertEquals(3, clicks)
+            val updates = status.textUpdates
+            repeat(12) { status.showShowcase(snapshot, 1, 120, 84, showFPS = true) }
+            assertEquals("Unchanged frames reuse text", updates, status.textUpdates)
+            assertFalse("Unchanged frames leave the row measured", status.isLayoutRequested)
+
+            pilot.score = Int.MIN_VALUE
+            pilot.rank = Int.MAX_VALUE
+            status.showShowcase(snapshot, 1, 120, 952, showFPS = true)
+            measure(320)
+            val large = labels(status).single { it.text.startsWith("score: ") }
+            singleLine(large)
+            val pinned = bounds(button)
+            val scroll = children(status).filterIsInstance<HorizontalScrollView>().single()
+            assertTrue("Very large values remain scrollable", scroll.canScrollHorizontally(1))
+            scroll.scrollTo(large.width, 0)
+            assertTrue(scroll.scrollX > 0)
+            assertEquals(pinned, bounds(button))
+            assertEquals("score: -2147483648, rank: #2147483647", large.contentDescription)
+            assertTrue(button.performClick())
+            assertEquals(4, clicks)
+        }
+    }
+
     @Test
     fun tabletLoadoutUsesCompactRowsAndWrapsLongNames() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

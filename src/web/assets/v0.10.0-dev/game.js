@@ -1491,8 +1491,10 @@
     document.body.classList.toggle("touch-landscape", touchLandscape)
     const touchDevice = coarse || (navigator.maxTouchPoints || 0) > 0,
       deviceWidth = window.screen?.width || innerWidth,
-      deviceHeight = window.screen?.height || innerHeight
-    document.body.classList.toggle("tablet-header", touchDevice && Math.min(deviceWidth, deviceHeight) >= 600)
+      deviceHeight = window.screen?.height || innerHeight,
+      tabletHeader = touchDevice && Math.min(deviceWidth, deviceHeight) >= 600
+    document.body.classList.toggle("tablet-header", tabletHeader)
+    document.body.classList.toggle("compact-infinity-header", touchUI && !tabletHeader && innerWidth <= 400)
     syncArenaHeader()
     renderPowerLegend()
     clearMatchSelection()
@@ -14771,7 +14773,9 @@
         failed = navigator.onLine === false
       }
       const pilots = [localPilotIdentity(0), ...(secondLocal() ? [localPilotIdentity(1)] : [])],
-        compact = document.body.classList.contains("tablet-header"),
+        compact =
+          document.body.classList.contains("tablet-header") ||
+          document.body.classList.contains("compact-infinity-header"),
         key = JSON.stringify([pilots, compact])
       if (key !== personalKey) {
         personalKey = key
@@ -19403,11 +19407,14 @@
   }
   function renderFrameReadout(surface, latency) {
     const ping = Number.isFinite(latency) && latency >= 0 ? Math.round(latency) + " ms" : "—"
-    const el = $(surface)
-    el.textContent =
-      "fps: " +
-      (frameStats.fps ? Math.round(frameStats.fps) : "—") +
-      (latency === null ? "" : (document.body.classList.contains("tablet-header") ? ", " : ", ping: ") + ping)
+    const el = $(surface),
+      fps = "fps: " + (frameStats.fps ? Math.round(frameStats.fps) : "—"),
+      compact =
+        document.body.classList.contains("tablet-header") ||
+        (document.body.classList.contains("compact-infinity-header") &&
+          (surface === "infiniteFPSIndicator" || el.parentElement?.id === "infinityPreviewBar"))
+    el.textContent = fps + (latency === null ? "" : (compact ? ", " : ", ping: ") + ping)
+    el.setAttribute("aria-label", fps + (latency === null ? "" : ", ping: " + ping))
     el.classList.toggle("fps-low", frameStats.fps > 0 && frameStats.fps < 45)
     el.title =
       (frameStats.fps
@@ -19470,7 +19477,9 @@
     for (const [id, parent] of indicators)
       parent.insertAdjacentHTML(
         "beforeend",
-        '<div id="' + id + '" class="fps-indicator" aria-label="Rendering performance" hidden>fps: —</div>',
+        '<div id="' +
+          id +
+          '" class="fps-indicator" role="group" aria-label="Rendering performance" hidden>fps: —</div>',
       )
     $("resetAllSettingsBtn").insertAdjacentHTML(
       "beforebegin",

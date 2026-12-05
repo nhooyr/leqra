@@ -102,13 +102,12 @@
       .querySelector('[data-showcase-source="infiniteScoreboardBtn"]')
       .setAttribute("aria-expanded", String(!mobile))
     const fps = document.createElement("span")
+    const compact =
+      document.body.classList.contains("tablet-header") ||
+      document.body.classList.contains("compact-infinity-header")
     fps.className = "fps-indicator"
-    fps.textContent =
-      "fps: " +
-      scene.fps +
-      (document.body.classList.contains("tablet-header") ? ", " : ", ping: ") +
-      scene.ping +
-      " ms"
+    fps.textContent = "fps: " + scene.fps + (compact ? ", " : ", ping: ") + scene.ping + " ms"
+    fps.setAttribute("aria-label", "fps: " + scene.fps + ", ping: " + scene.ping + " ms")
     bar.querySelector(".fps-indicator")?.remove()
     bar.insertBefore(fps, bar.querySelector(".bar-right"))
     const hero = scene.tanks.find((tank) => tank.id === scene.localID),
@@ -124,8 +123,7 @@
     separator.textContent = ": "
     const value = document.createElement("span")
     value.className = "infinite-score-value"
-    value.textContent =
-      "score: " + hero.score + (document.body.classList.contains("tablet-header") ? ", #1" : ", rank: #1")
+    value.textContent = "score: " + hero.score + (compact ? ", #1" : ", rank: #1")
     score.append(name, separator, value)
     scores.replaceChildren(score)
     if (mobile) {
