@@ -275,13 +275,17 @@ struct ContentView: View {
     @ViewBuilder private var announcements: some View {
         if session.snapshot.phase == "countdown" {
             VStack(spacing: 8) {
-                Text(
-                    "\(session.selectedMode == .survival ? "WAVE" : "ROUND") \(String(format: "%02d", session.snapshot.round))"
-                ).font(WebStyle.mono()).padding(8).background(
-                    WebStyle.sunken.opacity(0.9), in: RoundedRectangle(cornerRadius: 4))
+                countdownBadge(
+                    Text(
+                        "\(session.selectedMode == .survival ? "WAVE" : "ROUND") \(String(format: "%02d", session.snapshot.round))"
+                    ).font(WebStyle.mono()),
+                    horizontal: 13, vertical: 8
+                ).accessibilityIdentifier("countdownRoundBadge")
                 Text("\(Int(ceil(session.snapshot.phaseTime)))").font(.system(size: 96, weight: .black))
                     .foregroundStyle(WebStyle.accent)
-                Text("Bounce. Dodge. Outlast.").font(.system(size: 12)).foregroundStyle(WebStyle.soft)
+                countdownBadge(
+                    Text("Bounce. Dodge. Outlast.").font(.system(size: 12)), horizontal: 10, vertical: 6
+                ).accessibilityIdentifier("countdownCaptionBadge")
             }.frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
         } else if session.weaponsLive {
             VStack(spacing: 8) {
@@ -305,6 +309,15 @@ struct ContentView: View {
                 .accessibilityIdentifier("roundResultCard")
                 .frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
         }
+    }
+
+    private func countdownBadge(_ label: Text, horizontal: CGFloat, vertical: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4)
+        return label.foregroundStyle(WebStyle.text)
+            .padding(.horizontal, horizontal)
+            .padding(.vertical, vertical)
+            .background(WebStyle.sunken.opacity(0.91), in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.149), lineWidth: 1))
     }
 
     private var results: some View {

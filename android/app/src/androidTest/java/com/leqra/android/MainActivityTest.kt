@@ -3451,6 +3451,49 @@ class MainActivityTest {
     }
 
     @Test
+    fun countdownHeadingAndCaptionUseTheSameBorderedBadge() {
+        val activity = launch()
+        try {
+            main {
+                val session = state(activity)
+                session.selectMode("elimination")
+                session.play()
+                assertEquals("countdown", session.snapshot.phase)
+                val overlay =
+                    MainActivity::class.java.getDeclaredField("roundAnnouncement").run {
+                        isAccessible = true
+                        get(activity) as NativeRoundAnnouncement
+                    }
+                overlay.update(session, session.snapshot)
+                val texts = descendants(overlay).filterIsInstance<TextView>()
+                val heading = texts.single { it.text.toString().startsWith("ROUND ") }.background
+                val detail = texts.single { it.text == "Bounce. Dodge. Outlast." }.background
+                fun pixels(badge: android.graphics.drawable.Drawable): Pair<Int, Int> {
+                    val image = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+                    val original = android.graphics.Rect(badge.bounds)
+                    badge.setBounds(0, 0, image.width, image.height)
+                    badge.draw(android.graphics.Canvas(image))
+                    badge.bounds = original
+                    return (image.getPixel(24, 0) to image.getPixel(24, 24)).also {
+                        image.recycle()
+                    }
+                }
+                val headingPaint = pixels(heading)
+                assertNotEquals(
+                    "A stroke is visible around the round label",
+                    headingPaint.first,
+                    headingPaint.second,
+                )
+                assertEquals(headingPaint, pixels(detail))
+            }
+            SystemClock.sleep(200)
+            screenshot("countdown-badges")
+        } finally {
+            main { activity.finish() }
+        }
+    }
+
+    @Test
     fun onlineServerEditorValidatesSavesAndRestoresTheConfiguredOrigin() {
         val settings = instrumentation.targetContext.getSharedPreferences("leqra-settings", 0)
         val expectedOrigin = "https://leqra.test"

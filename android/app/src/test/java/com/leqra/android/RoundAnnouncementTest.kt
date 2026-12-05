@@ -24,7 +24,7 @@ class RoundAnnouncementTest {
             )
 
         assertEquals(
-            RoundAnnouncement("ROUND 04", "3", "Bounce. Dodge. Outlast."),
+            RoundAnnouncement("ROUND 04", "3", "Bounce. Dodge. Outlast.", countdown = true),
             update(countdown, 0),
         )
         val playing = countdown.copy(phase = "playing")

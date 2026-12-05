@@ -19,6 +19,7 @@ internal data class RoundAnnouncement(
     val winnerPaint: String? = null,
     val result: Boolean = false,
     val bold: Boolean = true,
+    val countdown: Boolean = false,
 )
 
 internal class RoundAnnouncementSequence {
@@ -46,6 +47,7 @@ internal class RoundAnnouncementSequence {
                     "$stage $round",
                     ceil(snapshot.phaseTime).toInt().coerceAtLeast(1).toString(),
                     "Bounce. Dodge. Outlast.",
+                    countdown = true,
                 )
             }
             phase == "playing" && nowMillis < weaponsLiveUntil ->
@@ -81,6 +83,8 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
         }
     private val detail =
         NativeStyle.label(context, "", 12f, NativeStyle.soft).apply { gravity = Gravity.CENTER }
+    private val headingBadge = countdownBadge()
+    private val detailBadge = countdownBadge()
     private val resultBackground =
         NativeStyle.background(context, 0xf2192127.toInt(), 6, 0xff34434a.toInt())
     private var current: RoundAnnouncement? = null
@@ -107,6 +111,26 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
                 android.os.SystemClock.uptimeMillis(),
             )
         if (shown == current) return
+        if (shown != null && shown.countdown != current?.countdown) {
+            val countdown = shown.countdown
+            heading.background = if (countdown) headingBadge else null
+            detail.background = if (countdown) detailBadge else null
+            val color = if (countdown) NativeStyle.text else NativeStyle.soft
+            heading.setTextColor(color)
+            detail.setTextColor(color)
+            heading.setPadding(
+                context.dp(if (countdown) 14 else 0),
+                context.dp(if (countdown) 9 else 0),
+                context.dp(if (countdown) 14 else 0),
+                context.dp(if (countdown) 9 else 0),
+            )
+            detail.setPadding(
+                context.dp(if (countdown) 11 else 0),
+                context.dp(if (countdown) 7 else 0),
+                context.dp(if (countdown) 11 else 0),
+                context.dp(if (countdown) 7 else 0),
+            )
+        }
         current = shown
         visibility = if (shown == null) View.GONE else View.VISIBLE
         if (shown == null) return
@@ -132,6 +156,9 @@ internal class NativeRoundAnnouncement(context: Context) : FrameLayout(context) 
         super.onConfigurationChanged(newConfig)
         current?.let { updateTitleSize(it, newConfig) }
     }
+
+    private fun countdownBadge() =
+        NativeStyle.background(context, 0xe8111a1f.toInt(), 4, 0x26ffffff)
 
     private fun updateTitleSize(shown: RoundAnnouncement, config: Configuration) {
         title.textSize =
