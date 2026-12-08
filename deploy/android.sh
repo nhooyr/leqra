@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 usage() {
 	printf 'Usage: %s [--upload]\n' "${0##*/}"
 	printf 'Build an Android App Bundle; --upload releases it to Google Play closed testing (alpha).\n'
-	printf 'Uploading requires fastlane and Google Play credentials (SUPPLY_JSON_KEY or Application Default Credentials).\n'
+	printf 'Uploading requires fastlane and Google Play credentials (LEQRA_SUPPLY_JSON_KEY or Application Default Credentials).\n'
 }
 
 if [ "$#" -gt 1 ]; then
@@ -44,6 +44,9 @@ if [ "${1-}" = '--upload' ]; then
 		')
 	mkdir -p "$metadata/en-US/changelogs"
 	printf 'Release notes: %s\n' "$release_notes" >"$metadata/en-US/changelogs/default.txt"
+	if [ -n "${LEQRA_SUPPLY_JSON_KEY-}" ]; then
+		export SUPPLY_JSON_KEY="$LEQRA_SUPPLY_JSON_KEY"
+	fi
 	fastlane supply --aab "$bundle" --package_name com.leqra \
 		--track alpha --release_status completed --version_name "$version" \
 		--metadata_path "$metadata" --skip_upload_apk true --skip_upload_metadata true \

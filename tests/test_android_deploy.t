@@ -17,6 +17,7 @@ use File::Path qw(make_path);
 my $command=basename($0);
 my $record={command=>$command,args=>\@ARGV,cwd=>getcwd()};
 if ($command eq 'fastlane') {
+    $record->{json_key}=$ENV{SUPPLY_JSON_KEY};
     my ($index)=grep { $ARGV[$_] eq '--metadata_path' } 0..$#ARGV;
     die 'missing metadata path' unless defined $index;
     open my $notes,'<',"$ARGV[$index+1]/en-US/changelogs/default.txt" or die $!;
@@ -63,6 +64,8 @@ sub invoke {
         ANDROID_DEPLOY_RELEASES => $options{releases}
           // '[{"html_url":"https://github.com/nhooyr/leqra/releases/tag/v0.9.4","prerelease":true}]',
     );
+    delete @env{qw(LEQRA_SUPPLY_JSON_KEY SUPPLY_JSON_KEY)};
+    %env = ( %env, %{ $options{credentials} // {} } );
     my $result = run_cmd(
         [ 'sh', "$project/deploy/android.sh", @$arguments ],
         cwd => "$tmp/unrelated directory",
@@ -115,7 +118,8 @@ subtest 'explicit Android upload uses closed testing and the exact application v
             'fetch the newest published release including prereleases'
         );
         my ($upload) = grep { $_->{command} eq 'fastlane' } @$events;
-        is( $upload->{args}[0], 'supply', 'Play Store upload command' );
+        is( $upload->{args}[0],  'supply', 'Play Store upload command' );
+        is( $upload->{json_key}, undef,    'no JSON key is required for Application Default Credentials' );
         my %flags = (
             '--aab'                  => "$project/android/app/build/outputs/bundle/release/app-release.aab",
             '--package_name'         => 'com.leqra',
@@ -160,6 +164,17 @@ subtest 'build and upload failures propagate without false success' => sub {
           if $failure eq 'gradlew';
         unlike( $result->{out}, qr/Uploaded/, 'failure does not report upload success' );
     }
+};
+
+subtest 'Fastlane receives the configured JSON key path through its environment' => sub {
+    my ( $tmp, $project ) = fixture();
+    my $key = "$tmp/service account.json";
+    my ( $result, $events ) = invoke( $tmp, $project, ['--upload'],
+        credentials => { LEQRA_SUPPLY_JSON_KEY => $key, SUPPLY_JSON_KEY => "$tmp/other-key.json" } );
+    is( $result->{code}, 0, $result->{err} );
+    my ($upload) = grep { $_->{command} eq 'fastlane' } @$events;
+    is( $upload->{json_key}, $key, 'Fastlane gets the leqra key path with spaces intact' );
+    ok( !grep( $_ eq $key, @{ $upload->{args} } ), 'key path stays out of command arguments' );
 };
 
 subtest 'release lookup failures stop before uploading or reporting success' => sub {
