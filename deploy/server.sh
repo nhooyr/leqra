@@ -8,8 +8,7 @@ build_dir=$(mktemp -d "${TMPDIR:-/tmp}/leqra-deploy.XXXXXX")
 trap 'rm -rf "$build_dir"' 0
 trap 'exit 1' HUP INT TERM
 
-deploy_env=$(cat ./deploy/leqra.env)
-env -i -S "$deploy_env" >"$build_dir/leqra.env"
+env -iS "$(cat ./deploy/leqra.env)" >"$build_dir/leqra.env"
 chmod 600 "$build_dir/leqra.env"
 
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$build_dir/leqra" ./src
