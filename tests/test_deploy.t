@@ -26,6 +26,7 @@ if ($name eq 'go') {
     for my $i (0..$#args-1) { if ($args[$i] eq '-o') { open my $f,'>',$args[$i+1] or die $!; print {$f} 'mock compiled executable'; close $f; last; } }
 } elsif ($name eq 'ssh') {
     exit 8 if ($ENV{DEPLOY_TEST_SSH_FAIL}//'') eq '1';
+    shift @args if $args[0] eq '-t';
     die 'unexpected host' unless shift(@args) eq 'leqra';
     $ENV{PATH}=$ENV{DEPLOY_TEST_BIN};
     system($args[0] eq 'sh' && $args[1] eq '-s' ? ('/bin/sh','-s') : @args); exit($? >> 8);
@@ -33,13 +34,23 @@ if ($name eq 'go') {
     die 'missing source' unless -f $args[-2]; exit 9 if ($ENV{DEPLOY_TEST_RSYNC_FAIL}//'') eq '1';
 } elsif ($name eq 'getent') { exit(($ENV{DEPLOY_TEST_NEW_USER}//'') eq '1' ? 1 : 0);
 } elsif ($name eq 'sudo') {
-    die 'unexpected sudo' unless $args[0] =~ /\A(?:useradd|mkdir|chown|systemctl)\z/;
+    die 'unexpected sudo' unless $args[0] =~ /\A(?:useradd|mkdir|chown|systemctl|systemd-run)\z/;
     system("$ENV{DEPLOY_TEST_BIN}/$args[0]", @args[1..$#args]); exit($? >> 8);
+} elsif ($name eq 'uname') {
+    die 'expected uname -s' unless @args == 1 && $args[0] eq '-s';
+    print(($ENV{DEPLOY_TEST_OS} // 'Linux') . "\n");
+} elsif ($name eq 'systemd-run') {
+    if (($ENV{DEPLOY_TEST_MAIL_FAIL}//'') eq '1') {
+        print STDERR "Mock SMTP failure\n";
+        exit 10;
+    }
+    print "Test email accepted by SMTP relay.\n";
 } else { die "Unexpected mock command $name" unless $name =~ /\A(?:useradd|mkdir|chown|systemctl)\z/; }
 PERL
 
 sub deploy {
     my (%flags) = @_;
+    my $args    = delete $flags{ARGS} // [];
     my $tmp     = scratch();
     my $project = "$tmp/project with spaces";
     my $dir     = "$project/deploy";
@@ -52,7 +63,7 @@ ENV
     write_text( "$dir/leqra", 'preserve existing binary' );
     my $bin = "$tmp/mock bin";
     write_text( "$bin/$_", $stub, 0755 )
-      for qw(go ssh rsync getent useradd mkdir chown systemctl sudo);
+      for qw(go ssh rsync getent useradd mkdir chown systemctl systemd-run sudo uname);
     make_path( "$tmp/build temp", "$tmp/unrelated cwd" );
     my %env = (
         DEPLOY_TEST_UNRELATED => 'local-only-fixture',
@@ -62,11 +73,11 @@ ENV
       ( "$bin:/usr/bin:/bin", "$tmp/build temp", "$tmp/commands.jsonl", $bin );
     $env{"DEPLOY_TEST_$_"} = $flags{$_} for keys %flags;
     my $result = run_cmd(
-        [ '/bin/sh', $script ],
+        [ '/bin/sh', $script, @$args ],
         cwd => "$tmp/unrelated cwd",
         env => \%env
     );
-    my $events = json_lines("$tmp/commands.jsonl");
+    my $events = -f "$tmp/commands.jsonl" ? json_lines("$tmp/commands.jsonl") : [];
     is( read_text("$dir/leqra"), 'preserve existing binary', 'existing binary is preserved' );
     opendir my $files, "$tmp/build temp" or die $!;
     is_deeply( [ grep { !/^\.\.?$/ } readdir $files ], [], 'build temporary files are removed' );
@@ -166,5 +177,57 @@ subtest 'transfer failure prevents service changes' => sub {
     is( scalar( grep { $_->{command} eq 'rsync' } @$e ), 1, 'one transfer' );
     is( scalar( grep { $_->{command} eq 'ssh' } @$e ),   1, 'one remote setup' );
     ok( !grep( $_->{command} eq 'systemctl', @$e ), 'no service controls' );
+};
+for my $os (qw(Linux Darwin)) {
+    my @commands = ( 'uname', $os eq 'Darwin' ? ('ssh') : (), qw(sudo systemd-run) );
+    subtest "$os test email uses the installed service environment" => sub {
+        my ( $r, $e ) = deploy( ARGS => ['--test-email'], OS => $os );
+        is( $r->{code}, 0,                                      $r->{err} );
+        is( $r->{out},  "Test email accepted by SMTP relay.\n", 'prints the installed command result' );
+        is_deeply( [ map { $_->{command} } @$e ], \@commands, 'only the one-off service runs' );
+        my @systemd_args = (
+            '--wait',
+            '--pipe',
+            '--collect',
+            '--uid=leqra',
+            '--gid=leqra',
+            '--working-directory=/opt/leqra',
+            '--property=EnvironmentFile=-/etc/leqra/leqra.env',
+            '--property=EnvironmentFile=-/etc/leqra/alerts.env',
+            '/opt/leqra/leqra-server',
+            '--test-email'
+        );
+        is_deeply( $e->[-1]{args}, \@systemd_args, 'uses the service user and environment files in order' );
+        if ( $os eq 'Darwin' ) {
+            is_deeply(
+                $e->[1]{args},
+                [ '-t', 'leqra', 'sudo', 'systemd-run', @systemd_args ],
+                'runs the same command over SSH on leqra'
+            );
+        }
+    };
+    subtest "$os test email returns the installed command failure" => sub {
+        my ( $r, $e ) = deploy( ARGS => ['--test-email'], MAIL_FAIL => '1', OS => $os );
+        is( $r->{code}, 10,                    'propagates failure status' );
+        is( $r->{err},  "Mock SMTP failure\n", 'prints the SMTP error' );
+        is_deeply( [ map { $_->{command} } @$e ], \@commands, 'no deploy commands run on failure' );
+    };
+}
+subtest 'help and invalid options skip deployment' => sub {
+    for my $flag ( '-h', '--help' ) {
+        my ( $r, $e ) = deploy( ARGS => [$flag] );
+        is( $r->{code}, 0, "$flag succeeds" );
+        like( $r->{out}, qr/--test-email/, "$flag documents the option" );
+        is_deeply( $e, [], "$flag runs no external commands" );
+    }
+    my ( $r, $e ) = deploy( ARGS => ['--fish-completions'] );
+    is( $r->{code}, 0, 'Fish completions succeed' );
+    like( $r->{out}, qr/complete -c server\.sh -l test-email/, 'completes --test-email' );
+    is_deeply( $e, [], 'Fish completions run no external commands' );
+    for my $args ( ['--unknown'], [ '--test-email', 'extra' ] ) {
+        my ( $r, $e ) = deploy( ARGS => $args );
+        isnt( $r->{code}, 0, "@$args fails" );
+        is_deeply( $e, [], "@$args runs no external commands" );
+    }
 };
 done_testing;

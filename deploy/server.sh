@@ -1,5 +1,42 @@
 #!/bin/sh
 set -eu
+
+usage() {
+	printf 'Usage: %s [--test-email | --help | --fish-completions]\n' "${0##*/}"
+	printf 'Deploy the server. Run --test-email on the server or from macOS to send a test alert using the installed service settings.\n'
+}
+
+if [ "$#" -eq 1 ]; then
+	case "$1" in
+	--test-email)
+		set -- sudo systemd-run --wait --pipe --collect \
+			--uid=leqra --gid=leqra --working-directory=/opt/leqra \
+			--property=EnvironmentFile=-/etc/leqra/leqra.env \
+			--property=EnvironmentFile=-/etc/leqra/alerts.env \
+			/opt/leqra/leqra-server --test-email
+		if [ "$(uname -s)" = Darwin ]; then
+			exec ssh -t leqra "$@"
+		fi
+		exec "$@"
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	--fish-completions)
+		printf '%s\n' \
+			"complete -c server.sh -s h -l help -d 'Show usage'" \
+			"complete -c server.sh -l test-email -d 'Send a test alert from the server'" \
+			"complete -c server.sh -l fish-completions -d 'Print Fish completions'"
+		exit 0
+		;;
+	esac
+fi
+if [ "$#" -ne 0 ]; then
+	usage >&2
+	exit 1
+fi
+
 cd "$(dirname "$0")/.."
 
 go run ./src -check-assets
