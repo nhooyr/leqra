@@ -9,8 +9,16 @@ my $stub = <<'PERL';
 #!/usr/bin/perl
 use strict; use warnings; use JSON::PP; use File::Basename qw(basename); use Cwd qw(getcwd);
 my $name=basename($0); my @args=@ARGV;
+my %environment_file;
+if ($name eq 'rsync' && $args[-1] eq 'leqra:/etc/leqra/leqra.env') {
+    open my $env_file,'<',$args[-2] or die $!;
+    local $/;
+    $environment_file{contents} = <$env_file>;
+    $environment_file{mode} = (stat $env_file)[2] & 0777;
+    close $env_file;
+}
 open my $log,'>>',$ENV{DEPLOY_TEST_LOG} or die $!;
-print {$log} encode_json({command=>$name,args=>\@args,cwd=>getcwd(),goos=>$ENV{GOOS},goarch=>$ENV{GOARCH}}),"\n"; close $log;
+print {$log} encode_json({command=>$name,args=>\@args,cwd=>getcwd(),goos=>$ENV{GOOS},goarch=>$ENV{GOARCH},%environment_file}),"\n"; close $log;
 if ($name eq 'go') {
     exit(($ENV{DEPLOY_TEST_ASSETS_FAIL}//'') eq '1' ? 6 : 0) if join(' ',@args) eq 'run ./src -check-assets';
     exit 7 if ($ENV{DEPLOY_TEST_GO_FAIL}//'') eq '1';
@@ -37,8 +45,12 @@ sub deploy {
     my $dir     = "$project/deploy";
     my $script  = copy_file( root() . '/deploy/server.sh', "$dir/server.sh" );
     write_text( "$dir/leqra.service", "[Service]\n" );
-    write_text( "$dir/leqra.env",     "TEST=yes\n" );
-    write_text( "$dir/leqra",         'preserve existing binary' );
+    write_text( "$dir/leqra.env",     <<'ENV' );
+# Deployment settings
+LEQRA_ENV=production
+LEQRA_SMTP_PASSWORD=${LEQRA_SMTP_PASSWORD}
+ENV
+    write_text( "$dir/leqra", 'preserve existing binary' );
     my $bin = "$tmp/mock bin";
     write_text( "$bin/$_", $stub, 0755 )
       for qw(go ssh rsync getent useradd mkdir chown systemctl sudo);
@@ -47,6 +59,8 @@ sub deploy {
     @env{qw(PATH TMPDIR DEPLOY_TEST_LOG DEPLOY_TEST_BIN)} =
       ( "$bin:/usr/bin:/bin", "$tmp/build temp", "$tmp/commands.jsonl", $bin );
     $env{"DEPLOY_TEST_$_"} = $flags{$_} for keys %flags;
+    delete $env{LEQRA_SMTP_PASSWORD};
+    $env{LEQRA_SMTP_PASSWORD} = 'fixture-password_123==' unless $flags{NO_SMTP_PASSWORD};
     my $result = run_cmd(
         [ '/bin/sh', $script ],
         cwd => "$tmp/unrelated cwd",
@@ -105,6 +119,38 @@ for my $new ( 0, 1 ) {
         }
     );
 }
+subtest 'deployment resolves the SMTP password into a private environment file' => sub {
+    my ( $r, $e, $project, $build ) = deploy();
+    is( $r->{code}, 0, $r->{err} );
+    my ($env_file) = grep { exists $_->{contents} } @$e;
+    like(
+        $env_file->{args}[-2],
+        qr{^\Q$build\E/leqra-deploy\.[^/]+/leqra\.env$},
+        'transfer uses the rendered file'
+    );
+    is_deeply(
+        [ sort split /\n/,        $env_file->{contents} ],
+        [ 'LEQRA_ENV=production', 'LEQRA_SMTP_PASSWORD=fixture-password_123==' ],
+        'deployment file has only the expanded settings'
+    );
+    is( $env_file->{mode}, 0600, 'source file is private' );
+    ok(
+        grep( $_->{command} eq 'chown' && join( ' ', @{ $_->{args} } ) eq 'root:root /etc/leqra/leqra.env',
+            @$e ),
+        'root owns the installed environment file'
+    );
+    like(
+        read_text("$project/deploy/leqra.env"),
+        qr/LEQRA_SMTP_PASSWORD=\$\{LEQRA_SMTP_PASSWORD\}/,
+        'template stays unexpanded'
+    );
+};
+subtest 'missing SMTP password stops before making deployment changes' => sub {
+    my ( $r, $e ) = deploy( NO_SMTP_PASSWORD => 1 );
+    isnt( $r->{code}, 0, 'failure' );
+    like( $r->{err}, qr/Set LEQRA_SMTP_PASSWORD before deploying/, 'credential setup error' );
+    is_deeply( [ map { $_->{args} } @$e ], [ [ 'run', './src', '-check-assets' ] ], 'only asset check' );
+};
 subtest 'asset failure stops before build and remote commands' => sub {
     my ( $r, $e ) = deploy( ASSETS_FAIL => '1' );
     is( $r->{code}, 6, 'status' );
