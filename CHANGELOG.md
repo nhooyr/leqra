@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Add an admin chart for daily and total unique online players and email alerts for server resource usage above 80%. Verify alert delivery with `--test-email`.
 - Keep FPS and ping on one line and score and rank on the next in the Infinity status bar on iPhone, Android phones, and phone-sized web layouts.
 - Center fixed mazes above the touch controls in portrait and landscape on mobile, with the arena border fully visible around the controls.
 - Confirm before discarding unsaved edits to match rules or settings.

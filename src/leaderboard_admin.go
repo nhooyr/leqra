@@ -35,6 +35,7 @@ type leaderboardAdminEntry struct {
 type leaderboardAdminBackend interface {
 	AdminLeaderboard() []leaderboardAdminEntry
 	AdminAccounts() []leaderboardAdminAccount
+	AdminUniqueUsers(time.Time, int) (uniqueUserSummary, error)
 	RecoverAdminAccount(string, string) error
 	ResetPublicLeaderboard() (int, error)
 	RemovePublicLeaderboard(string) (int, error)
@@ -167,11 +168,16 @@ func (a *leaderboardAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/":
+		usage, err := a.usageView()
+		if err != nil {
+			log.Printf("admin usage: %v", err)
+			usage.Unavailable = true
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, leaderboardAdminHTML)
+		_ = leaderboardAdminTemplate.Execute(w, usage)
 	case r.Method == http.MethodGet && r.URL.Path == "/admin.css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		io.WriteString(w, leaderboardAdminCSS)
+		io.WriteString(w, leaderboardAdminCSS+leaderboardAdminUsageCSS)
 	case r.Method == http.MethodGet && r.URL.Path == "/admin.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		io.WriteString(w, leaderboardAdminJS)
@@ -205,6 +211,11 @@ func (a *leaderboardAdmin) list(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	usage, err := a.usageView()
+	if err != nil {
+		log.Printf("admin usage: %v", err)
+		usage.Unavailable = true
 	}
 	allAccounts := a.backend.AdminAccounts()
 	activeAccounts := make(map[string]bool, len(allAccounts))
@@ -240,7 +251,7 @@ func (a *leaderboardAdmin) list(w http.ResponseWriter, r *http.Request) {
 			accounts = append(accounts, account)
 		}
 	}
-	adminJSON(w, map[string]any{"csrfToken": a.csrf, "total": len(all), "connected": connected, "matched": matched, "entries": entries, "accounts": accounts, "accountTotal": len(allAccounts), "accountMatched": accountMatched})
+	adminJSON(w, map[string]any{"csrfToken": a.csrf, "total": len(all), "connected": connected, "matched": matched, "entries": entries, "accounts": accounts, "accountTotal": len(allAccounts), "accountMatched": accountMatched, "usageHTML": adminUsageHTML(usage)})
 }
 
 func (a *leaderboardAdmin) accountID(hash string) string {

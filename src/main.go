@@ -436,6 +436,7 @@ func (a *App) serve(srv *http.Server, listener net.Listener, stopped <-chan os.S
 	done := make(chan struct{})
 	go a.hub.run(done)
 	go a.infinite.run(done)
+	go a.hub.callsigns.runGameplayUsage(done)
 	serving := make(chan error, 1)
 	go func() { serving <- srv.Serve(listener) }()
 	select {

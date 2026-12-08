@@ -19,12 +19,29 @@ type testLeaderboardAdminBackend struct {
 	resets, removals, recolors int
 	pattern                    string
 	fail                       bool
+	usage                      *uniqueUserSummary
+	usageErr                   error
+	usageDays                  int
 }
 
 func (b *testLeaderboardAdminBackend) AdminLeaderboard() []leaderboardAdminEntry {
 	return []leaderboardAdminEntry{{ID: 1, Name: "<script>alert(1)</script>", Score: 17, Connected: true}, {ID: 2, Name: "Test Pilot", Score: 9}, {ID: 3, Name: "bot", Score: 3, Bot: true}}
 }
 func (b *testLeaderboardAdminBackend) AdminAccounts() []leaderboardAdminAccount { return nil }
+func (b *testLeaderboardAdminBackend) AdminUniqueUsers(now time.Time, days int) (uniqueUserSummary, error) {
+	b.usageDays = days
+	if b.usage != nil || b.usageErr != nil {
+		if b.usage == nil {
+			return uniqueUserSummary{}, b.usageErr
+		}
+		return *b.usage, b.usageErr
+	}
+	result := uniqueUserSummary{TrackingStartedAt: now}
+	for day := days - 1; day >= 0; day-- {
+		result.Daily = append(result.Daily, uniqueUserDay{Day: now.UTC().AddDate(0, 0, -day).Format("2006-01-02")})
+	}
+	return result, nil
+}
 func (b *testLeaderboardAdminBackend) RecoverAdminAccount(string, string) error { return nil }
 func (b *testLeaderboardAdminBackend) ResetPublicLeaderboard() (int, error) {
 	b.resets++

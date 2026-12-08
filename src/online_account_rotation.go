@@ -66,6 +66,14 @@ func (s *infiniteServer) rotateAccountHash(oldHash, newToken string) (onlineAcco
 		unlock()
 		return onlineAccountRotation{}, errNewAccountKeyInvalid
 	}
+	// Retain the same statistics identity when its bearer key changes. Queueing
+	// also requires r.mu, so no old-key visit can arrive after this flush.
+	r.usage.writer.Lock()
+	defer r.usage.writer.Unlock()
+	if err := r.flushGameplayLocked(); err != nil {
+		unlock()
+		return onlineAccountRotation{}, err
+	}
 	// Capture every score already acknowledged by the simulation before moving
 	// the profile. No transport or in-memory credential changes precede commit.
 	if err := s.persistPublicLocked(nil, nil); err != nil {
@@ -89,6 +97,7 @@ func (s *infiniteServer) rotateAccountHash(oldHash, newToken string) (onlineAcco
 			{"UPDATE online_seat_migrations SET previous_hash=? WHERE previous_hash=?", []any{newHash, oldHash}},
 			{"UPDATE online_seat_migrations SET new_hash=? WHERE new_hash=?", []any{newHash, oldHash}},
 			{"UPDATE online_generated_fresh SET token_hash=? WHERE token_hash=?", []any{newHash, oldHash}},
+			{"UPDATE gameplay_users SET owner_hash=? WHERE owner_hash=?", []any{newHash, oldHash}},
 			{"INSERT INTO online_revoked(token_hash) VALUES(?)", []any{oldHash}},
 			{"DELETE FROM online_owners WHERE token_hash=?", []any{oldHash}},
 		} {
@@ -103,6 +112,10 @@ func (s *infiniteServer) rotateAccountHash(oldHash, newToken string) (onlineAcco
 			unlock()
 			return onlineAccountRotation{}, err
 		}
+	}
+	if visits, exists := r.usage.users[oldHash]; exists {
+		delete(r.usage.users, oldHash)
+		r.usage.users[newHash] = visits
 	}
 	migrations := make(map[string]seatAccountMigration, len(r.seatMigrations))
 	for _, migration := range r.seatMigrations {

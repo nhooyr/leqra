@@ -2,7 +2,9 @@ package main
 
 const leaderboardAdminHTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>leqra administration</title><link rel="stylesheet" href="/admin.css"><script src="/admin.js" defer></script></head>
-<body><main><header><a href="/">leqra</a><span>Public Infinity leaderboard</span></header>
+<body><main><header><a href="/">leqra</a><span>Administration</span></header>
+<section id="usage" class="controls" aria-labelledby="usage-heading">{{template "usage" .}}</section>
+<h2>Public Infinity leaderboard</h2>
 <p class="muted">Local administration. Changes are saved immediately and sent to connected public players.</p>
 <section class="controls"><label for="pattern">Match callsigns with a regular expression</label><div class="row"><input id="pattern" type="text" placeholder="e.g. (?i)^test" autocomplete="off" spellcheck="false" maxlength="1024"><button id="refresh" type="button">Refresh</button></div><p class="muted">Uses Go regular expressions. An empty pattern previews everyone.</p><div class="row"><button id="remove" class="danger" type="button" disabled>Clear matches</button><button id="reset" class="danger" type="button">Reset all</button></div><p class="muted">Clearing removes offline entries and sets affected connected players to 0. They stay in the game.</p><div class="row"><button id="randomizeColors" type="button" disabled>Randomize tank colors</button></div><p class="muted">Applies to every Public Infinity tank, including bots, regardless of the filter. The leader stays blue. Connected clients update immediately.</p></section>
 <p id="status" role="status" aria-live="polite">Loading…</p><p id="counts" class="muted"></p><div class="table"><table><thead><tr><th>Callsign</th><th>Score</th><th>Kind</th><th>Status</th><th>Account key</th></tr></thead><tbody id="entries"></tbody></table></div>
@@ -15,7 +17,9 @@ const leaderboardAdminCSS = `:root{color-scheme:dark;font:14px/1.5 ui-monospace,
 const leaderboardAdminJS = `"use strict";
 const pattern=document.querySelector('#pattern'),remove=document.querySelector('#remove'),reset=document.querySelector('#reset'),randomizeColors=document.querySelector('#randomizeColors'),status=document.querySelector('#status'),counts=document.querySelector('#counts'),entries=document.querySelector('#entries');
 const recovery=document.querySelector('#recovery'),recoveryKey=document.querySelector('#recoveryKey'),recoveryStatus=document.querySelector('#recoveryStatus'),copyKey=document.querySelector('#copyKey');
+const usage=document.querySelector('#usage');let usageHTML=usage.innerHTML;
 let csrf='',matched=0,busy=false,revision=0,timer,validatedPattern=null,recoveryButtons=[],recoveryConfirmed=false;
+function updateUsage(html){if(html===usageHTML)return;const expanded=usage.querySelector('details')?.open,focused=usage.contains(document.activeElement);usage.innerHTML=usageHTML=html;const details=usage.querySelector('details');if(expanded&&details)details.open=true;if(focused)usage.querySelector('summary')?.focus()}
 function canRemove(){return !busy&&!!csrf&&!!pattern.value&&validatedPattern===pattern.value&&matched>0}
 function setBusy(value){busy=value;reset.disabled=busy;randomizeColors.disabled=busy||!csrf;document.querySelector('#refresh').disabled=busy;document.querySelector('#closeKey').disabled=busy;remove.disabled=!canRemove();for(const button of recoveryButtons)button.disabled=busy}
 async function load(){
@@ -24,7 +28,7 @@ async function load(){
   const response=await fetch('/api/leaderboard?pattern='+encodeURIComponent(query),{cache:'no-store'});
   if(!response.ok)throw new Error(await response.text());
   const data=await response.json();if(rev!==revision)return;
-  csrf=data.csrfToken;matched=data.matched;validatedPattern=query;
+  csrf=data.csrfToken;matched=data.matched;validatedPattern=query;updateUsage(data.usageHTML);
   const byID=new Map((data.accounts||[]).map(account=>[account.id,account])),seen=new Set(),rows=[];
   for(const entry of data.entries){const account=!entry.bot&&entry.accountId?(byID.get(entry.accountId)||{id:entry.accountId,names:[entry.name]}):null;if(account)seen.add(account.id);rows.push({...entry,account})}
   for(const account of data.accounts||[])if(!seen.has(account.id))rows.push({name:account.names.join(', '),score:null,bot:false,connected:null,account});

@@ -45,6 +45,7 @@ type infiniteRoomPilot struct {
 }
 
 type infiniteServer struct {
+	usageDay               string
 	mu                     sync.Mutex
 	closed                 bool
 	hub                    *Hub
@@ -310,10 +311,15 @@ func writeInfiniteJoinRejection(c *Client, packet map[string]any) {
 	c.ws.writeClose(1008, "Infinity join rejected")
 }
 
-func (s *infiniteServer) join(c *Client, msg infiniteMessage, now time.Time) (infiniteConnection, string) {
+func (s *infiniteServer) join(c *Client, msg infiniteMessage, now time.Time) (joined infiniteConnection, rejection string) {
 	defer s.hub.syncAccountCallsigns()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer func() {
+		if rejection == "" {
+			s.recordInfiniteGameplay(joined, now)
+		}
+	}()
 	if s.closed {
 		return infiniteConnection{}, "The leqra server is shutting down."
 	}
@@ -635,6 +641,17 @@ func (s *infiniteServer) step(now time.Time) {
 			c.stop()
 		}
 	}
+	if day := now.UTC().Format(time.DateOnly); day != s.usageDay {
+		s.usageDay = day
+		for client, connection := range s.connections {
+			select {
+			case <-client.done:
+				continue
+			default:
+				s.recordInfiniteGameplay(connection, now)
+			}
+		}
+	}
 	s.public.step(now)
 	if err := s.persistPublicLocked(nil, nil); err != nil {
 		s.publicStoreError(err)
@@ -714,6 +731,7 @@ func (s *infiniteServer) close() {
 		c.stop()
 	}
 	s.publicStoreError(s.persistPublicLocked(nil, nil))
+	logGameplayUsageError(s.hub.callsigns.closeGameplay())
 	if s.publicDB != nil {
 		s.publicStoreError(s.publicDB.Close())
 	}

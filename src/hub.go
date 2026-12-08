@@ -209,6 +209,7 @@ func (c *Client) writeLoop() {
 }
 
 type Hub struct {
+	usageDay               string
 	callsigns              *onlineCallsignRegistry
 	resumeRoutes           map[resumeRouteKey]resumeRoute
 	revokedRoomTokens      map[[32]byte]time.Time
@@ -544,6 +545,7 @@ type roomJoinOptions struct {
 
 // Publishing imports rules and all seats before the first room/state packets.
 func (h *Hub) joinRoom(c *Client, create bool, code, name, token string, now time.Time, options roomJoinOptions, identity ...onlineRoomIdentity) {
+	defer func() { h.recordRoomGameplay(c.room, now) }()
 	spectating := options.spectating
 	if c.accountRevoked {
 		c.enqueue(accountRevokedPacket())
@@ -939,8 +941,10 @@ func (h *Hub) handle(c *Client, data []byte, now time.Time) error {
 		h.unshareRoom(c, now)
 	case "spectate":
 		h.setSpectating(c, m, now)
+		h.recordRoomGameplay(c.room, now)
 	case "swap":
 		h.swapSpectator(c, m, now)
+		h.recordRoomGameplay(c.room, now)
 	case "rules":
 		h.setRules(c, m, now)
 	case "preset":
@@ -1104,6 +1108,7 @@ func (h *Hub) handle(c *Client, data []byte, now time.Time) error {
 			return nil
 		}
 		r.Game.startMatch(r.Players)
+		h.recordRoomGameplay(r, now)
 		for _, p := range r.Players {
 			if p != nil {
 				p.Ready = false
@@ -1318,6 +1323,9 @@ func (h *Hub) broadcastState(r *Room) {
 func (h *Hub) tick(now time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	day := now.UTC().Format(time.DateOnly)
+	newUsageDay := day != h.usageDay
+	h.usageDay = day
 	h.syncAccountCallsignsLocked()
 	for c := range h.clients {
 		if c.room == nil && now.Sub(c.born) > 15*time.Second {
@@ -1377,6 +1385,9 @@ func (h *Hub) tick(now time.Time) {
 			}
 			delete(h.rooms, code)
 			continue
+		}
+		if newUsageDay {
+			h.recordRoomGameplay(r, now)
 		}
 		var inputs [maxTanks]Input
 		for id, p := range r.Players {

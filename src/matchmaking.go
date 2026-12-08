@@ -673,6 +673,7 @@ func (h *Hub) createQueueMatch(sides [2][]*QueueTicket, d QueueDefinition, now t
 		}
 	}
 	battle.Game.startMatch(battle.Players)
+	h.recordRoomGameplay(battle, now)
 	battle.Game.PhaseTime = 4 // A shared countdown, not an invitation/readiness race.
 	for _, p := range battle.members() {
 		if p.Client != nil {
@@ -752,6 +753,7 @@ func (h *Hub) requestQueueRematch(c *Client, now time.Time) {
 	r.Match.Rematch = nil
 	r.Match.Started = now
 	r.Game.startMatch(r.Players)
+	h.recordRoomGameplay(r, now)
 	r.Game.PhaseTime = 4
 	for _, member := range r.members() {
 		if member != nil {

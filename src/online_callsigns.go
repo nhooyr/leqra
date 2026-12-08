@@ -42,6 +42,7 @@ func (e *callsignConflictError) Error() string {
 }
 
 type onlineCallsignRegistry struct {
+	usage             gameplayUsage
 	now               func() time.Time
 	lastUsed          map[string]int64
 	expired           map[string]bool
@@ -226,7 +227,10 @@ func (r *onlineCallsignRegistry) open(db *sql.DB) error {
 		return err
 	}
 	r.generatedFresh = generatedFresh
-	return r.openAccountActivityLocked(db)
+	if err := r.openAccountActivityLocked(db); err != nil {
+		return err
+	}
+	return r.openGameplayUsage(db)
 }
 func (r *onlineCallsignRegistry) owner(token string) (string, bool) {
 	hash, valid := publicTokenHash(token)

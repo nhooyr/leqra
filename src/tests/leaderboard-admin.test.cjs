@@ -17,6 +17,21 @@ function fixture({ confirmed = true, clipboardFails = false, fallbackCopies = tr
     disabled: false,
     children: [],
     listeners: {},
+    parts: new Map(),
+    get innerHTML() {
+      return this.html || ""
+    },
+    set innerHTML(value) {
+      this.html = value
+      this.parts = new Map()
+    },
+    querySelector(selector) {
+      if (!this.parts.has(selector)) this.parts.set(selector, node())
+      return this.parts.get(selector)
+    },
+    contains(value) {
+      return value === this || this.children.includes(value) || [...this.parts.values()].includes(value)
+    },
     addEventListener(type, fn) {
       this.listeners[type] = fn
     },
@@ -69,7 +84,7 @@ function fixture({ confirmed = true, clipboardFails = false, fallbackCopies = tr
   vm.runInContext(source, context)
   return { context, nodes, requests, copied, confirmations }
 }
-const response = (matched = 3, accounts = [], entries = []) => ({
+const response = (matched = 3, accounts = [], entries = [], usageHTML = "<h2>Usage</h2>") => ({
   ok: true,
   json: async () => ({
     csrfToken: "secret",
@@ -80,7 +95,39 @@ const response = (matched = 3, accounts = [], entries = []) => ({
     accounts,
     accountTotal: accounts.length,
     accountMatched: accounts.length,
+    usageHTML,
   }),
+})
+
+test("admin usage refresh preserves expanded daily counts and keyboard focus", async () => {
+  const { context, nodes, requests } = fixture()
+  requests[0].resolve(response(3, [], [], "first usage"))
+  await settle()
+  const usage = nodes.get("#usage")
+  assert.equal(usage.innerHTML, "first usage")
+  const details = usage.querySelector("details")
+  details.open = true
+  context.document.activeElement = usage.querySelector("summary")
+  const refresh = context.load()
+  requests[1].resolve(response(0, [], [], "updated usage"))
+  await refresh
+  assert.equal(usage.innerHTML, "updated usage")
+  assert.equal(usage.querySelector("details").open, true)
+  assert.equal(usage.querySelector("summary").focused, true)
+  const stableDetails = usage.querySelector("details")
+  const unchanged = context.load()
+  requests[2].resolve(response(0, [], [], "updated usage"))
+  await unchanged
+  assert.equal(usage.querySelector("details"), stableDetails, "unchanged counts preserve the DOM")
+  const query = usage.querySelector.bind(usage)
+  usage.querySelector = (selector) => (usage.innerHTML === "unavailable" ? null : query(selector))
+  context.document.activeElement = usage.querySelector("summary")
+  const failedStats = context.load()
+  requests[3].resolve(response(1, [], [{ name: "Still playing", score: 7 }], "unavailable"))
+  await failedStats
+  assert.equal(usage.innerHTML, "unavailable")
+  assert.equal(nodes.get("#entries").children[0].children[0].textContent, "Still playing")
+  assert.equal(nodes.get("#status").textContent, "")
 })
 
 test("admin recovery lists accounts safely and waits for confirmation", async () => {
@@ -103,9 +150,22 @@ test("admin table combines scores and recovery by account identity without dupli
     { id: "owner-b", names: ["Private Pilot"] },
   ]
   const entries = [
-    { id: 1, name: "Display Pilot", score: 19, bot: false, connected: true, accountId: "owner-a" },
+    {
+      id: 1,
+      name: "Display Pilot",
+      score: 19,
+      bot: false,
+      connected: true,
+      accountId: "owner-a",
+    },
     { id: 2, name: "Bot", score: 5, bot: true, connected: true },
-    { id: 3, name: "Historical Pilot", score: -7, bot: false, connected: false },
+    {
+      id: 3,
+      name: "Historical Pilot",
+      score: -7,
+      bot: false,
+      connected: false,
+    },
   ]
   const { nodes, requests, confirmations } = fixture({ confirmed: false })
   requests[0].resolve(response(3, accounts, entries))
@@ -167,7 +227,10 @@ test("admin recovery retains an uncertain candidate and never presents a rejecte
 })
 
 test("admin key copying has a manual selection fallback", async () => {
-  const { context, nodes, copied } = fixture({ clipboardFails: true, fallbackCopies: false })
+  const { context, nodes, copied } = fixture({
+    clipboardFails: true,
+    fallbackCopies: false,
+  })
   nodes.get("#recoveryKey").value = "test replacement"
   nodes.get("#copyKey").disabled = false
   await context.copyRecoveryKey()
@@ -259,7 +322,11 @@ test("admin color randomization reports failure and permits retry", async () => 
     await settle()
     const mutation = nodes.get("#randomizeColors").listeners.click()
     if (networkFailure) requests[1].reject(new Error("Connection lost"))
-    else requests[1].resolve({ ok: false, text: async () => "Color update failed" })
+    else
+      requests[1].resolve({
+        ok: false,
+        text: async () => "Color update failed",
+      })
     await mutation
     assert.equal(requests.length, 2, "failed operations do not refresh or report success")
     assert.equal(nodes.get("#randomizeColors").disabled, false)
