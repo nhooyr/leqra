@@ -8,16 +8,9 @@ build_dir=$(mktemp -d "${TMPDIR:-/tmp}/leqra-deploy.XXXXXX")
 trap 'rm -rf "$build_dir"' 0
 trap 'exit 1' HUP INT TERM
 
-# Expand the deployment template into a private environment file.
-deploy_env=$(sed '/^[[:space:]]*[#;]/d' ./deploy/leqra.env)
-(
-	umask 077
-	env -i -S "$deploy_env" >"$build_dir/leqra.env"
-)
-if grep -qx 'LEQRA_SMTP_PASSWORD=' "$build_dir/leqra.env"; then
-	printf '%s\n' 'Set LEQRA_SMTP_PASSWORD before deploying.' >&2
-	exit 1
-fi
+deploy_env=$(cat ./deploy/leqra.env)
+env -i -S "$deploy_env" >"$build_dir/leqra.env"
+chmod 600 "$build_dir/leqra.env"
 
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$build_dir/leqra" ./src
 

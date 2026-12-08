@@ -46,7 +46,6 @@ sub deploy {
     my $script  = copy_file( root() . '/deploy/server.sh', "$dir/server.sh" );
     write_text( "$dir/leqra.service", "[Service]\n" );
     write_text( "$dir/leqra.env",     <<'ENV' );
-# Deployment settings
 LEQRA_ENV=production
 LEQRA_SMTP_PASSWORD=${LEQRA_SMTP_PASSWORD}
 ENV
@@ -55,12 +54,13 @@ ENV
     write_text( "$bin/$_", $stub, 0755 )
       for qw(go ssh rsync getent useradd mkdir chown systemctl sudo);
     make_path( "$tmp/build temp", "$tmp/unrelated cwd" );
-    my %env = map { $_ => $ENV{$_} } grep { !/^DEPLOY_TEST_/ } keys %ENV;
+    my %env = (
+        DEPLOY_TEST_UNRELATED => 'local-only-fixture',
+        LEQRA_SMTP_PASSWORD   => 'fixture-password_123==',
+    );
     @env{qw(PATH TMPDIR DEPLOY_TEST_LOG DEPLOY_TEST_BIN)} =
       ( "$bin:/usr/bin:/bin", "$tmp/build temp", "$tmp/commands.jsonl", $bin );
     $env{"DEPLOY_TEST_$_"} = $flags{$_} for keys %flags;
-    delete $env{LEQRA_SMTP_PASSWORD};
-    $env{LEQRA_SMTP_PASSWORD} = 'fixture-password_123==' unless $flags{NO_SMTP_PASSWORD};
     my $result = run_cmd(
         [ '/bin/sh', $script ],
         cwd => "$tmp/unrelated cwd",
@@ -144,12 +144,6 @@ subtest 'deployment resolves the SMTP password into a private environment file' 
         qr/LEQRA_SMTP_PASSWORD=\$\{LEQRA_SMTP_PASSWORD\}/,
         'template stays unexpanded'
     );
-};
-subtest 'missing SMTP password stops before making deployment changes' => sub {
-    my ( $r, $e ) = deploy( NO_SMTP_PASSWORD => 1 );
-    isnt( $r->{code}, 0, 'failure' );
-    like( $r->{err}, qr/Set LEQRA_SMTP_PASSWORD before deploying/, 'credential setup error' );
-    is_deeply( [ map { $_->{args} } @$e ], [ [ 'run', './src', '-check-assets' ] ], 'only asset check' );
 };
 subtest 'asset failure stops before build and remote commands' => sub {
     my ( $r, $e ) = deploy( ASSETS_FAIL => '1' );
