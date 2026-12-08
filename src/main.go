@@ -482,28 +482,30 @@ func main() {
 	checkAssets := flag.Bool("check-assets", false, "Check embedded app shell and assets and exit")
 	testEmail := flag.Bool("test-email", false, "Send one test resource alert using the configured SMTP relay and exit")
 	flag.Parse()
-	if *testEmail {
-		if *checkAssets {
-			log.Fatal("--test-email and --check-assets cannot be used together")
-		}
-		send, err := loadResourceMailer(os.Getenv)
-		if err != nil {
+	if *testEmail && *checkAssets {
+		log.Fatal("--test-email and --check-assets cannot be used together")
+	}
+	if !*testEmail {
+		if err := checkAppAssets(embeddedWeb); err != nil {
 			log.Fatal(err)
 		}
-		if send == nil {
-			log.Fatal("set LEQRA_ALERT_FROM and LEQRA_ALERT_TO before running --test-email")
+		if *checkAssets {
+			return
 		}
-		if err := send(context.Background(), "[leqra] Test resource alert",
+	}
+	mailer, err := loadResourceMailer(os.Getenv)
+	if err != nil {
+		log.Fatalf("resource alert email configuration: %v", err)
+	}
+	if *testEmail {
+		if mailer == nil {
+			log.Fatal("configure resource alert email before running --test-email")
+		}
+		if err := mailer.send(context.Background(), "[leqra] Test resource alert",
 			"This test message uses the same SMTP settings as leqra resource alerts.\r\n"); err != nil {
 			log.Fatalf("test email failed: %v", err)
 		}
 		fmt.Println("Test email accepted by SMTP relay.")
-		return
-	}
-	if err := checkAppAssets(embeddedWeb); err != nil {
-		log.Fatal(err)
-	}
-	if *checkAssets {
 		return
 	}
 	if *maxRooms < 1 || *maxRooms > maxRoomLimit {
@@ -516,6 +518,11 @@ func main() {
 				log.Fatal("ALLOWED_ORIGINS must contain exact origins, not wildcards")
 			}
 			origins = append(origins, v)
+		}
+	}
+	if mailer != nil {
+		if err := mailer.check(context.Background()); err != nil {
+			log.Fatalf("resource alert email startup check: %v", err)
 		}
 	}
 	dataPath := env("LEQRA_DATA", "data.sqlite")
@@ -548,15 +555,16 @@ func main() {
 	}
 	monitorCtx, stopMonitor := context.WithCancel(context.Background())
 	defer stopMonitor()
-	alertMail, mailErr := loadResourceMailer(os.Getenv)
 	production := os.Getenv("LEQRA_ENV") == "production"
-	if mailErr != nil {
-		log.Printf("resource alert email configuration: %v", mailErr)
-	} else if production && alertMail == nil {
-		log.Print("resource alerts are log-only until LEQRA_ALERT_FROM and LEQRA_ALERT_TO are set")
+	if production && mailer == nil {
+		log.Print("resource alerts are log-only when email is disabled")
 	}
-	if production || alertMail != nil {
+	if production || mailer != nil {
 		if runtime.GOOS == "linux" {
+			var alertMail func(context.Context, string, string) error
+			if mailer != nil {
+				alertMail = mailer.send
+			}
 			go monitorResources(monitorCtx, dataPath, alertMail)
 		} else {
 			log.Print("host resource monitoring requires Linux")
