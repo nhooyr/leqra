@@ -17,6 +17,7 @@ WorkingDirectory=/opt/leqra
 
 # Optional environment variables
 EnvironmentFile=-/etc/leqra/leqra.env
+EnvironmentFile=-/etc/leqra/alerts.env
 
 # Your compiled Go server binary
 ExecStart=/opt/leqra/leqra-server

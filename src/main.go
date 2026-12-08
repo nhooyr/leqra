@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -478,7 +479,26 @@ func main() {
 	}
 	maxRooms := flag.Int("max-rooms", roomLimitDefault, "Maximum in-memory rooms")
 	checkAssets := flag.Bool("check-assets", false, "Check embedded app shell and assets and exit")
+	testEmail := flag.Bool("test-email", false, "Send one test resource alert using the configured SMTP relay and exit")
 	flag.Parse()
+	if *testEmail {
+		if *checkAssets {
+			log.Fatal("--test-email and --check-assets cannot be used together")
+		}
+		send, err := loadResourceMailer(os.Getenv)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if send == nil {
+			log.Fatal("set LEQRA_ALERT_FROM and LEQRA_ALERT_TO before running --test-email")
+		}
+		if err := send(context.Background(), "[leqra] Test resource alert",
+			"This test message uses the same SMTP settings as leqra resource alerts.\r\n"); err != nil {
+			log.Fatalf("test email failed: %v", err)
+		}
+		fmt.Println("Test email accepted by SMTP relay.")
+		return
+	}
 	if err := checkAppAssets(embeddedWeb); err != nil {
 		log.Fatal(err)
 	}
@@ -497,8 +517,9 @@ func main() {
 			origins = append(origins, v)
 		}
 	}
+	dataPath := env("LEQRA_DATA", "data.sqlite")
 	app := newApp(*maxRooms, origins)
-	if err := app.infinite.openPublicStore(env("LEQRA_DATA", "data.sqlite")); err != nil {
+	if err := app.infinite.openPublicStore(dataPath); err != nil {
 		log.Fatal(err)
 	}
 	defer app.infinite.close()
@@ -523,6 +544,22 @@ func main() {
 	}
 	for _, url := range admin.urls {
 		fmt.Printf("admin: %s\n", url)
+	}
+	monitorCtx, stopMonitor := context.WithCancel(context.Background())
+	defer stopMonitor()
+	alertMail, mailErr := loadResourceMailer(os.Getenv)
+	production := os.Getenv("LEQRA_ENV") == "production"
+	if mailErr != nil {
+		log.Printf("resource alert email configuration: %v", mailErr)
+	} else if production && alertMail == nil {
+		log.Print("resource alerts are log-only until LEQRA_ALERT_FROM and LEQRA_ALERT_TO are set")
+	}
+	if production || alertMail != nil {
+		if runtime.GOOS == "linux" {
+			go monitorResources(monitorCtx, dataPath, alertMail)
+		} else {
+			log.Print("host resource monitoring requires Linux")
+		}
 	}
 	if err := app.serve(srv, listener, stopped); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
