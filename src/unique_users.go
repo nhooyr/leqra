@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -33,21 +34,52 @@ type gameplayUsage struct {
 }
 
 func (r *onlineCallsignRegistry) openGameplayUsage(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, query := range []string{
 		`CREATE TABLE IF NOT EXISTS gameplay_users (id INTEGER PRIMARY KEY, owner_hash TEXT NOT NULL UNIQUE, first_played INTEGER NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS gameplay_users_first_played ON gameplay_users(first_played)`,
 		`CREATE TABLE IF NOT EXISTS gameplay_user_days (day TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES gameplay_users(id), PRIMARY KEY(day,user_id)) WITHOUT ROWID`,
 		`CREATE TABLE IF NOT EXISTS gameplay_usage_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID`,
 	} {
-		if _, err := db.Exec(query); err != nil {
+		if _, err := tx.Exec(query); err != nil {
 			return err
 		}
 	}
-	if _, err := db.Exec(`INSERT OR IGNORE INTO gameplay_usage_meta(key,value) VALUES('tracking_started_at',?)`, r.now().Unix()); err != nil {
+	now := r.now().Unix()
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO gameplay_usage_meta(key,value) VALUES('tracking_started_at',?)`, now); err != nil {
 		return err
 	}
+	migration, err := tx.Exec(`INSERT OR IGNORE INTO gameplay_usage_meta(key,value) VALUES('account_backfill_at',?)`, now)
+	if err != nil {
+		return err
+	}
+	pending, err := migration.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if pending != 0 {
+		// Older keys have no reliable play dates. Count them from the migration
+		// onward, leaving daily play history and already tracked accounts intact.
+		if _, err := tx.Exec(`
+			INSERT OR IGNORE INTO gameplay_users(owner_hash,first_played)
+			SELECT token_hash,? FROM (
+				SELECT token_hash FROM online_owners
+				UNION ALL SELECT token_hash FROM online_expired_accounts
+				UNION ALL SELECT token_hash FROM infinity_profiles
+			)
+		`, now); err != nil {
+			return fmt.Errorf("backfill cumulative unique users: %w", err)
+		}
+	}
 	var started int64
-	if err := db.QueryRow(`SELECT value FROM gameplay_usage_meta WHERE key='tracking_started_at'`).Scan(&started); err != nil {
+	if err := tx.QueryRow(`SELECT value FROM gameplay_usage_meta WHERE key='tracking_started_at'`).Scan(&started); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	r.usage.started = time.Unix(started, 0).UTC()

@@ -37,7 +37,7 @@ func TestLeaderboardAdminUsageServerRenderedAndUnfiltered(t *testing.T) {
 	for _, text := range []string{
 		`id="usage-total">137`, `id="usage-chart"`, `id="usage-total-chart"`, `role="img"`,
 		`datetime="2026-10-02T00:45:00Z"`, `2 October 2026, 00:45 UTC`,
-		`Earlier activity is not included.`, `Today is incomplete.`,
+		`Total includes existing accounts added in a one-time backfill`, `Daily gameplay tracking began`, `Today is incomplete.`,
 		`id="usage-daily"`, `<caption>Unique users by UTC day</caption>`,
 		`<th scope="row">2026-11-09</th><td>0</td><td>126</td>`,
 		`<th scope="row">2026-12-08</th><td>3</td><td>137</td>`,

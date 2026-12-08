@@ -73,6 +73,102 @@ func TestUniqueUsersUTCWindowAndDurableExactTotal(t *testing.T) {
 	}
 }
 
+func TestUniqueUsersBackfillsStoredAccountsOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage.sqlite")
+	migratedAt := time.Date(2026, 12, 8, 17, 0, 0, 0, time.FixedZone("west", -8*3600)) // December 9 UTC.
+	priorDay := migratedAt.AddDate(0, 0, -1)
+	open := func(now time.Time) *infiniteServer {
+		t.Helper()
+		s := newInfiniteServer(newHub(4))
+		s.hub.callsigns.now = func() time.Time { return now }
+		if err := s.openPublicStore(path); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.close)
+		return s
+	}
+	s := open(priorDay)
+	tracked := usageOwner(t, s, "Already counted")
+	s.hub.callsigns.recordGameplay(priorDay, tracked)
+	retired := usageOwner(t, s, "Recovered account")
+	replacement := freshAccountKey(t)
+	if _, err := s.rotateAccount(retired, replacement); err != nil {
+		t.Fatal(err)
+	}
+	legacyHash, _ := publicTokenHash(freshAccountKey(t))
+	expiredHash, _ := publicTokenHash(freshAccountKey(t))
+	for _, fixture := range []struct {
+		query string
+		args  []any
+	}{
+		{"INSERT INTO infinity_scores(id,name,score,bot,color_index) VALUES(10000,'Legacy',7,0,0)", nil},
+		{"INSERT INTO infinity_profiles(token_hash,primary_id,last_used) VALUES(?,10000,?)", []any{legacyHash, priorDay.Unix()}},
+		{"INSERT INTO online_expired_accounts(token_hash) VALUES(?)", []any{expiredHash}},
+		{"DELETE FROM gameplay_usage_meta WHERE key='account_backfill_at'", nil},
+	} {
+		if _, err := s.publicDB.Exec(fixture.query, fixture.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usageSummary(t, s, priorDay, 1, 1)
+	s.close()
+
+	s = open(migratedAt)
+	summary := usageSummary(t, s, migratedAt, 2, 4)
+	if !summary.TrackingStartedAt.Equal(priorDay) {
+		t.Fatal("backfill reset the start of gameplay tracking")
+	}
+	if summary.Daily[0] != (uniqueUserDay{Day: "2026-12-08", Users: 1, Total: 1}) ||
+		summary.Daily[1] != (uniqueUserDay{Day: "2026-12-09", Users: 0, Total: 4}) {
+		t.Fatalf("backfill changed tracked history or added gameplay visits: %+v", summary.Daily)
+	}
+	replacementHash, _ := publicTokenHash(replacement)
+	for _, hash := range []string{replacementHash, legacyHash, expiredHash} {
+		var firstCounted int64
+		if err := s.publicDB.QueryRow("SELECT first_played FROM gameplay_users WHERE owner_hash=?", hash).Scan(&firstCounted); err != nil ||
+			firstCounted != migratedAt.Unix() {
+			t.Fatalf("stored account was not counted as of migration: timestamp %d, error %v", firstCounted, err)
+		}
+	}
+	_ = usageOwner(t, s, "Registered after migration")
+	s.close()
+
+	nextDay := migratedAt.AddDate(0, 0, 1)
+	s = open(nextDay)
+	usageSummary(t, s, nextDay, 1, 4)
+	s.hub.callsigns.recordGameplay(nextDay, replacement)
+	if today := usageSummary(t, s, nextDay, 1, 4).Daily[0]; today.Users != 1 || today.Total != 4 {
+		t.Fatalf("gameplay double-counted a backfilled account: %+v", today)
+	}
+}
+
+func TestUniqueUsersFailedBackfillCanRetry(t *testing.T) {
+	s := publicStoreFixture(t, filepath.Join(t.TempDir(), "usage.sqlite"))
+	_ = usageOwner(t, s, "Existing account")
+	for _, query := range []string{
+		"DELETE FROM gameplay_usage_meta WHERE key='account_backfill_at'",
+		"CREATE TRIGGER reject_account_backfill BEFORE INSERT ON gameplay_users BEGIN SELECT RAISE(ABORT,'backfill unavailable'); END",
+	} {
+		if _, err := s.publicDB.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.hub.callsigns.openGameplayUsage(s.publicDB); err == nil {
+		t.Fatal("failed account backfill reported success")
+	}
+	var marked int
+	if err := s.publicDB.QueryRow("SELECT COUNT(*) FROM gameplay_usage_meta WHERE key='account_backfill_at'").Scan(&marked); err != nil || marked != 0 {
+		t.Fatalf("failed backfill left a migration marker: %d, %v", marked, err)
+	}
+	if _, err := s.publicDB.Exec("DROP TRIGGER reject_account_backfill"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.hub.callsigns.openGameplayUsage(s.publicDB); err != nil {
+		t.Fatal(err)
+	}
+	usageSummary(t, s, time.Now(), 1, 1)
+}
+
 func TestUniqueUsersFailedFlushRollsBackAndRetries(t *testing.T) {
 	s := publicStoreFixture(t, filepath.Join(t.TempDir(), "usage.sqlite"))
 	now := time.Now()
