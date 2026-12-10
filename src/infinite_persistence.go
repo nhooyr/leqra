@@ -1021,7 +1021,7 @@ func (a *infiniteArena) publicLeader(p *infinitePilot) infiniteLeader {
 		return e.infiniteLeader
 	}
 	leader := infiniteEntry(p).infiniteLeader
-	// HTTP readers may run while a newly spawned bot's first score is being
+	// HTTP readers may run while a newly joined pilot's first score is being
 	// committed. Uncommitted points must not escape through the status endpoint.
 	if a.commitBeforeBroadcast {
 		leader.Score = 0
@@ -1046,7 +1046,7 @@ func (a *infiniteArena) publicRankedLeaders(entries []infiniteLeader) []infinite
 		}
 		a.publicArchive = a.publicArchive[:0]
 		for id, e := range a.publicEntries {
-			if e.listed && !a.publicActive[id] {
+			if e.listed && !e.Bot && !a.publicActive[id] {
 				a.publicArchive = append(a.publicArchive, e.infiniteLeader)
 			}
 		}
@@ -1056,7 +1056,9 @@ func (a *infiniteArena) publicRankedLeaders(entries []infiniteLeader) []infinite
 	entries = entries[:0]
 	entries = append(entries, a.publicArchive[:min(len(a.publicArchive), infiniteLeaderCount)]...)
 	for _, p := range a.pilots {
-		entries = append(entries, a.publicLeader(p))
+		if !p.Bot {
+			entries = append(entries, a.publicLeader(p))
+		}
 	}
 	slices.SortFunc(entries, compareInfiniteLeaders)
 	return entries
@@ -1067,7 +1069,7 @@ func (a *infiniteArena) publicRank(p *infinitePilot) int {
 	before, _ := slices.BinarySearchFunc(a.publicArchive, leader, compareInfiniteLeaders)
 	rank := before + 1
 	for _, other := range a.pilots {
-		if other != p && compareInfiniteLeaders(a.publicLeader(other), leader) < 0 {
+		if !other.Bot && other != p && compareInfiniteLeaders(a.publicLeader(other), leader) < 0 {
 			rank++
 		}
 	}
@@ -1201,7 +1203,7 @@ func (s *infiniteServer) resetPublicLeaderboard(pattern *regexp.Regexp) (int, er
 	var deleted []int
 	affected := 0
 	for id, e := range a.publicEntries {
-		if pattern != nil && !pattern.MatchString(e.Name) {
+		if e.Bot || (pattern != nil && !pattern.MatchString(e.Name)) {
 			continue
 		}
 		affected++
@@ -1255,15 +1257,10 @@ func (s *infiniteServer) resetPublicLeaderboard(pattern *regexp.Regexp) (int, er
 		a.publicEntries[id] = e
 		delete(a.publicPending, id)
 	}
-	for _, list := range [][]*infinitePilot{a.pilots, a.inactiveBots} {
-		for _, p := range list {
-			if _, ok := changes[p.ID]; ok {
-				p.Score = 0
-			}
+	for _, p := range a.pilots {
+		if _, ok := changes[p.ID]; ok {
+			p.Score = 0
 		}
-	}
-	if pattern == nil {
-		a.inactiveBots = nil
 	}
 	a.publicArchiveDirty = true
 	for c, conn := range s.connections {
@@ -1290,12 +1287,12 @@ func (s *infiniteServer) AdminLeaderboard() []leaderboardAdminEntry {
 	defer a.mu.Unlock()
 	connected := make(map[int]bool, len(a.pilots))
 	for _, p := range a.pilots {
-		connected[p.ID] = p.Bot || !p.disconnected && (p.client != nil || p.publicKey != "")
+		connected[p.ID] = !p.disconnected && (p.client != nil || p.publicKey != "")
 	}
 	rows := make([]leaderboardAdminEntry, 0, len(a.publicEntries))
 	for id, e := range a.publicEntries {
-		if e.listed {
-			rows = append(rows, leaderboardAdminEntry{ID: id, Name: e.Name, Score: e.Score, Bot: e.Bot, Connected: connected[id], hash: s.publicScoreOwners[id]})
+		if e.listed && !e.Bot {
+			rows = append(rows, leaderboardAdminEntry{ID: id, Name: e.Name, Score: e.Score, Connected: connected[id], hash: s.publicScoreOwners[id]})
 		}
 	}
 	slices.SortFunc(rows, func(a, b leaderboardAdminEntry) int {

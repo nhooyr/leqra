@@ -270,15 +270,15 @@ func TestPublicInfinityWALSurvivesSIGKILL(t *testing.T) {
 		t.Fatal("crash restore consumed seats")
 	}
 	entries := s.AdminLeaderboard()
-	if len(entries) != 3 || entries[0].ID != ready.Bot || entries[0].Score != 7 {
-		t.Fatalf("WAL lost ranked humans or bot: %+v", entries)
+	if len(entries) != 2 || entries[0].ID != ready.ID || entries[0].Score != 1 || entries[1].Score != -1 {
+		t.Fatalf("admin leaderboard lost a ranked human or exposed a bot: %+v", entries)
 	}
 	p, _, _ := savedPublicJoin(t, s, infiniteMessage{PublicToken: ready.Token, Resume: true})
 	if p.pilot.ID != ready.ID || p.pilot.Score != 1 {
 		t.Fatal("SIGKILL lost committed score")
 	}
-	if len(s.public.inactiveBots) != 1 || s.public.inactiveBots[0].ID != ready.Bot {
-		t.Fatal("roaming bot identity was not restored")
+	if len(s.public.inactiveBots) != 1 || s.public.inactiveBots[0].ID != ready.Bot || s.public.inactiveBots[0].Score != 7 {
+		t.Fatal("roaming bot identity or score was not restored")
 	}
 }
 
@@ -300,8 +300,16 @@ func TestPublicInfinityAdminResetKeepsActiveProofAndDeletesOffline(t *testing.T)
 	active.pilot.Score = 5
 	active.local.Score = 4
 	offline.pilot.Score = 9
+	a := s.public
+	bot := a.addPilot("Bot", true, active.pilot.X, active.pilot.Y, 1, 3)
+	bot.ambientNumber, bot.Score = 1, 19
+	bot.publicBotName()
 	commitPublicFixture(t, s)
+	a.parkAmbientBot(len(a.pilots) - 1)
 	s.remove(off)
+	if n, err := s.RemovePublicLeaderboard("^Bot "); err != nil || n != 0 {
+		t.Fatalf("bot unexpectedly matched leaderboard removal: %d %v", n, err)
+	}
 	if n, err := s.RemovePublicLeaderboard("^WING$"); err != nil || n != 1 {
 		t.Fatalf("selected removal: %d %v", n, err)
 	}
@@ -313,6 +321,11 @@ func TestPublicInfinityAdminResetKeepsActiveProofAndDeletesOffline(t *testing.T)
 	}
 	if active.pilot.Score != 0 || s.public.players != 2 || len(s.AdminLeaderboard()) != 2 {
 		t.Fatal("reset removed connected bodies or retained offline rows")
+	}
+	var storedBotScore int
+	if err := s.publicDB.QueryRow("SELECT score FROM infinity_scores WHERE id=?", bot.ID).Scan(&storedBotScore); err != nil ||
+		storedBotScore != 19 || bot.Score != 19 || len(a.inactiveBots) != 1 || a.inactiveBots[0] != bot {
+		t.Fatalf("human leaderboard reset changed the parked bot identity or score: %d %v", storedBotScore, err)
 	}
 	if !receivedType(c, "leaderboard_reset") {
 		t.Fatal("reset notice omitted")

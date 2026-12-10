@@ -20,7 +20,7 @@ func TestPublicInfinityAdminRandomizeColorsPersistsAndBroadcasts(t *testing.T) {
 		bot := s.public.addPilot("Bot", true, active.pilot.X, active.pilot.Y, 0, 0)
 		bot.ambientNumber = color
 		bot.publicBotName()
-		bot.ColorIndex, bot.Score = color, color
+		bot.ColorIndex, bot.Score = color, 100+color
 		bots = append(bots, bot)
 	}
 	parked := bots[len(bots)-1]
@@ -78,7 +78,7 @@ func TestPublicInfinityAdminRandomizeColorsPersistsAndBroadcasts(t *testing.T) {
 			state = packet
 		}
 	}
-	if len(state.Tanks) == 0 || len(state.Leaders) != len(before) || state.Leaders[0].ID != offline.pilot.ID {
+	if len(state.Tanks) == 0 || len(state.Leaders) != 3 || state.Leaders[0].ID != offline.pilot.ID {
 		t.Fatalf("missing immediate tank/leaderboard broadcast: %+v", state)
 	}
 	seenTanks := make(map[int]bool)
@@ -94,7 +94,7 @@ func TestPublicInfinityAdminRandomizeColorsPersistsAndBroadcasts(t *testing.T) {
 		}
 	}
 	for _, leader := range state.Leaders {
-		if leader.ColorIndex != s.public.publicEntries[leader.ID].ColorIndex {
+		if leader.Bot || leader.ColorIndex != s.public.publicEntries[leader.ID].ColorIndex {
 			t.Fatalf("leaderboard kept old paint for pilot %d", leader.ID)
 		}
 	}
@@ -122,7 +122,8 @@ func TestPublicInfinityAdminRandomizeColorsChoosesRankedLeader(t *testing.T) {
 		entries []infinitePublicEntry
 		leader  int
 	}{
-		{"bot leader", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 1, Score: 4, ColorIndex: 3}, listed: true}, {infiniteLeader: infiniteLeader{ID: 2, Score: 8, ColorIndex: 5, Bot: true}, listed: true}}, 2},
+		{"higher scoring bot is not leader", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 1, Score: 4, ColorIndex: 3}, listed: true}, {infiniteLeader: infiniteLeader{ID: 2, Score: 8, ColorIndex: 5, Bot: true}, listed: true}}, 1},
+		{"bots only", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 2, Score: 8, ColorIndex: 5, Bot: true}, listed: true}}, 0},
 		{"tied score uses lower id", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 7, Score: 8, ColorIndex: 2}, listed: true}, {infiniteLeader: infiniteLeader{ID: 2, Score: 8, ColorIndex: 7}, listed: true}}, 2},
 		{"hidden score is not leader", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 1, Score: 99, ColorIndex: 0}}, {infiniteLeader: infiniteLeader{ID: 2, Score: -4, ColorIndex: 2}, listed: true}}, 2},
 		{"no listed leader", []infinitePublicEntry{{infiniteLeader: infiniteLeader{ID: 1, ColorIndex: 0}}}, 0},

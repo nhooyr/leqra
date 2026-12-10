@@ -19,7 +19,7 @@ func (s *infiniteServer) RandomizePublicColors() (int, error) {
 	a.mu.Lock()
 	var leader infinitePublicEntry
 	for _, entry := range a.publicEntries {
-		if entry.listed && (leader.ID == 0 || compareInfiniteLeaders(entry.infiniteLeader, leader.infiniteLeader) < 0) {
+		if entry.listed && !entry.Bot && (leader.ID == 0 || compareInfiniteLeaders(entry.infiniteLeader, leader.infiniteLeader) < 0) {
 			leader = entry
 		}
 	}

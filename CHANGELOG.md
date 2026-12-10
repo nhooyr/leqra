@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Rank only human pilots on the Public Infinity leaderboard. Public bots keep their reusable tank numbers.
 - Include existing player accounts in the admin dashboard’s cumulative unique-user totals. Daily counts still reflect recorded online play.
 - Add an admin chart for daily and total unique online players and email alerts for server resource usage above 80%. When email alerts are configured, require all SMTP settings and verify the connection at startup. Verify alert delivery with `--test-email`.
 - Keep FPS and ping on one line and score and rank on the next in the Infinity status bar on iPhone, Android phones, and phone-sized web layouts.

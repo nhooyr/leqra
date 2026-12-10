@@ -107,7 +107,7 @@ func TestInfinityLeaderboardsCarryActualBotDifficultyAndNeverHumanDifficulty(t *
 	}
 }
 
-func TestPublicStatusCarriesBotDifficultyWithoutAllocatingAPlayer(t *testing.T) {
+func TestPublicStatusHasEmptyStandingsWithOnlyBots(t *testing.T) {
 	app := newApp(4, nil)
 	for i, tier := range []string{"dumb", "normal", "godlike"} {
 		p := app.infinite.public.addPilot("Bot", true, 0, 0, 1, 3)
@@ -120,23 +120,18 @@ func TestPublicStatusCarriesBotDifficultyWithoutAllocatingAPlayer(t *testing.T) 
 	response := httptest.NewRecorder()
 	app.infinityStatus(response, httptest.NewRequest("GET", "/api/infinity", nil))
 	var status struct {
-		Players int
-		Leaders []infiniteStatusLeader
+		Players, TankCount int
+		Leaders            []infiniteStatusLeader
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil {
 		t.Fatal(err)
 	}
-	if status.Players != 0 || len(status.Leaders) != 3 {
-		t.Fatal("status changed population or lost rows", status)
-	}
-	for i, tier := range []string{"dumb", "normal", "godlike"} {
-		if status.Leaders[i].Difficulty != tier {
-			t.Fatal("status omitted authoritative bot tier", status.Leaders)
-		}
+	if status.Players != 0 || status.TankCount != 0 || status.Leaders == nil || len(status.Leaders) != 0 || len(app.infinite.public.pilots) != 3 {
+		t.Fatalf("bot-only arena reported standings or changed population: %+v", status)
 	}
 }
 
-func TestRestoredNormalBotLeaderKeepsItsTierAndPreservedScore(t *testing.T) {
+func TestRestoredNormalBotReusesItsNumberAndPreservedScore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data.sqlite")
 	s := publicStoreFixture(t, path)
 	s.public.publicBotLives = 7
@@ -146,15 +141,27 @@ func TestRestoredNormalBotLeaderKeepsItsTierAndPreservedScore(t *testing.T) {
 	bot.Score = 42
 	commitPublicFixture(t, s)
 	id := bot.ID
-	if got := s.public.leaderboard(nil)[0]; got.Difficulty != "normal" || got.Name != "Bot 1 - Medium" {
-		t.Fatal("durable normal leaderboard tier missing", got)
+	if got := s.public.publicEntries[id]; got.Difficulty != "normal" || got.Name != "Bot 1 - Medium" {
+		t.Fatal("durable normal bot tier missing", got)
 	}
 	s.close()
 	s = publicStoreFixture(t, path)
-	defer s.close()
-	leader := s.public.leaderboard(nil)[0]
-	if leader.ID != id || leader.Score != 42 || leader.Name != "Bot 1 - Medium" || leader.Difficulty != "normal" || s.public.publicBotLives != 8 {
-		t.Fatal("restart lost score, cadence, or permanent normal identity", leader)
+	a := s.public
+	if len(a.inactiveBots) != 1 || a.inactiveBots[0].ID != id || a.inactiveBots[0].Score != 42 || a.publicBotLives != 8 {
+		t.Fatal("restart lost persisted bot score, encounter cadence, or parked identity")
+	}
+	_, _, _ = savedPublicJoin(t, s, infiniteMessage{Name: "Pilot"})
+	a.publicBotLives = 23 // The next encounter uses the normal tier.
+	newestID := a.nextID
+	a.populate()
+	bots := roamingBots(a)
+	if len(bots) != 1 || bots[0].ID != id || bots[0].ambientNumber != 1 || bots[0].Name != "Bot 1 - Medium" ||
+		bots[0].Score != 42 || len(a.inactiveBots) != 0 || a.nextID != newestID {
+		t.Fatal("the normal encounter did not reuse its preserved bot identity")
+	}
+	leaders := a.leaderboard(nil)
+	if len(leaders) != 1 || leaders[0].Name != "Pilot" {
+		t.Fatalf("reused bot appeared in the public standings: %+v", leaders)
 	}
 }
 

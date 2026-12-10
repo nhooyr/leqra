@@ -1111,7 +1111,7 @@ func (a *infiniteArena) leaderboard(entries []infiniteLeader) []infiniteLeader {
 // only the archive's top ten candidates, but the count covers every listed row.
 func (a *infiniteArena) leaderboardPoolCount(leaders []infiniteLeader) int {
 	if a.publicEntries != nil {
-		return len(a.publicArchive) + len(a.pilots)
+		return len(leaders) + max(0, len(a.publicArchive)-infiniteLeaderCount)
 	}
 	return len(leaders)
 }
