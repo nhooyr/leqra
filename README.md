@@ -1,5 +1,7 @@
 # leqra [![ci](https://github.com/nhooyr/leqra/actions/workflows/ci.yml/badge.svg)](https://github.com/nhooyr/leqra/actions/workflows/ci.yml) [![GitHub Release](https://img.shields.io/github/v/release/nhooyr/leqra?include_prereleases&display_name=tag&color=64C864)](https://github.com/nhooyr/leqra/releases)
 
+***note***: Archived. This project is no longer maintained. Local only play remains hosted at https://nhooyr.github.io/leqra/
+
 [leqra.com](https://leqra.com)
 
 An online multiplayer tank arena battle game. Inspired by [TankTrouble](https://tanktrouble.com).
