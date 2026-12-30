@@ -2,6 +2,7 @@
 
 ## v0.10.0 (Unreleased)
 
+- Default to local play on static web hosts such as GitHub Pages. The Leqra server still defaults to Public Infinity.
 - Rank only human pilots on the Public Infinity leaderboard. Public bots keep their reusable tank numbers.
 - Include existing player accounts in the admin dashboard’s cumulative unique-user totals. Daily counts still reflect recorded online play.
 - Add an admin chart for daily and total unique online players and email alerts for server resource usage above 80%. When email alerts are configured, require all SMTP settings and verify the connection at startup. Verify alert delivery with `--test-email`.

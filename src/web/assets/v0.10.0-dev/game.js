@@ -268,12 +268,18 @@
     nextMember: 0,
     rules: defaultRoomRules(),
   }
-  let infinityOnline = true,
-    infinityOffline = false
-  try {
-    infinityOnline = localStorage.getItem("leqra.infinityOnline") !== "0"
-    infinityOffline = localStorage.getItem("leqra.infinityOffline") === "1"
-  } catch (_) {}
+  let { infinityOnline, infinityOffline } = loadInfinitySettings()
+  function loadInfinitySettings() {
+    // Only the Go server injects the build tag.
+    let infinityOnline = !!document.querySelector('meta[name="leqra-build"]'),
+      infinityOffline = false
+    try {
+      const saved = localStorage.getItem("leqra.infinityOnline")
+      if (saved !== null) infinityOnline = saved === "1"
+      infinityOffline = localStorage.getItem("leqra.infinityOffline") === "1"
+    } catch (_) {}
+    return { infinityOnline, infinityOffline }
+  }
   let watchInvite = false,
     watchResume = null,
     rolePending = false,

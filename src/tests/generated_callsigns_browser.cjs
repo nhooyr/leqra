@@ -159,12 +159,6 @@ const mime = {
     await page.route("**/*", async (route) => {
       const request = route.request(),
         url = new URL(request.url())
-      if (request.method() === "GET" && (url.pathname === "/" || url.pathname === "/index.html"))
-        return route.fulfill({
-          status: 200,
-          contentType: "text/html",
-          body: fs.readFileSync(path.join(repo, "src/web/index.html")),
-        })
       if (request.method() === "GET" && url.pathname.startsWith(assetPrefix)) {
         const file = path.join(repo, "src/web", url.pathname)
         if (fs.existsSync(file))

@@ -80,6 +80,7 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePoin
     writes: 0,
     $,
     document: {
+      querySelector: (selector) => (selector === 'meta[name="leqra-build"]' ? { content: "build" } : null),
       querySelectorAll: (selector) =>
         selector.endsWith(":checked") ? toggles.filter((c) => c.checked) : toggles,
     },
@@ -118,8 +119,6 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePoin
     },
   }
   Object.assign(s, {
-    infinityOffline: false,
-    infinityOnline: true,
     location: { protocol: "https:" },
     navigator: { onLine: true },
     renderOnlineRoom() {},
@@ -138,10 +137,6 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePoin
     body: { classList: { remove() {} } },
     documentElement: { style: { removeProperty() {} } },
   })
-  try {
-    s.infinityOffline = storage.get("leqra.infinityOffline") === "1"
-    s.infinityOnline = storage.get("leqra.infinityOnline") !== "0"
-  } catch (_) {}
   vm.createContext(s)
   if (source.includes("function orderedRoster(")) vm.runInContext(declaration("orderedRoster"), s)
   vm.runInContext(extractDeclaration(source, "COLORS") + "\n" + extractDeclaration(source, "colorIndex"), s)
@@ -150,6 +145,7 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePoin
     s,
   )
   for (const name of [
+    "loadInfinitySettings",
     "defaultRoomRules",
     "defaultModeRules",
     "defaultLocalRoomRules",
@@ -197,6 +193,7 @@ function boot(storage = new Map(), touchUI = false, mobile = touchUI, coarsePoin
     "savedPilotColor",
   ])
     vm.runInContext(declaration(name), s)
+  Object.assign(s, s.loadInfinitySettings())
   s.localRoom.rules = s.loadLocalRoomRules()
   return { s, $, storage, toggles }
 }
@@ -222,6 +219,16 @@ test("new primary callsigns default to Player 1 while saved and restored choices
     restored.createLocalRoom()
     assert.equal(restored.localRoom.players[0].name, want)
   }
+})
+
+test("static hosting starts in a playable local room even when the browser is online", () => {
+  const { s } = boot()
+  s.document.querySelector = () => null
+  Object.assign(s, s.loadInfinitySettings())
+  s.createLocalRoom()
+  assert.equal(s.infinityPlayMode(), "")
+  vm.runInContext(extractDeclaration(source, "teamKey") + "\n" + declaration("roomStartError"), s)
+  assert.equal(s.roomStartError(), "")
 })
 
 test("a new public Infinity setup starts with only P1 and switching it off adds three Medium bots once", () => {
