@@ -2,7 +2,7 @@
 
 ***note***: Archived. This project is no longer maintained. Local only play remains hosted at https://nhooyr.github.io/leqra/
 
-[leqra.com](https://leqra.com)
+~~[leqra.com](https://leqra.com)~~
 
 An online multiplayer tank arena battle game. Inspired by [TankTrouble](https://tanktrouble.com).
 
